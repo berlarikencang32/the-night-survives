@@ -45,9 +45,9 @@ window.TNS_DATA = {
   // maxCount: Infinity for Road (Unlimited)
   BUILDINGS: {
     bonfire: {
-      name: 'Api Ungun', ico: '🔥', era: 1, maxLv: 10, maxCount: 1, workers: 0,
+      name: 'Api Ungun', ico: '🔥', era: 1, maxLv: 10, maxCount: 1, workers: 2,
       req: [], baseCost: { wood: 8 }, terrain: ['land', 'beach'],
-      desc: 'Pusat desa. Cahaya melemahkan virus malam (-20% speed/dmg monster).'
+      desc: 'Pusat desa & pos Penjaga jalan kaki. Naikkan level untuk menambah slot penjaga & radius cahaya.'
     },
     tent: {
       name: 'Tenda Kecil', ico: '⛺', era: 1, maxLv: 3, maxCount: 1, workers: 0,

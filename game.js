@@ -158,7 +158,7 @@
       x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE,
       hp: 100, maxHp: 100, energy: 100, hunger: 100,
       lv: 1, xp: 0, statPts: 0, str: stats.str, agi: stats.agi, int: stats.int,
-      jobBuildingId: null, equip: { main: null, armor: null, util: null },
+      jobBuildingId: null, homeBuildingId: null, equip: { main: null, armor: null, util: null },
       state: 'idle', forceDefend: false, poisoned: 0, carrying: null,
       targetX: (tx + 0.5) * TILE, targetY: (ty + 0.5) * TILE,
       workTimer: 0, atkCd: 0, dead: false
@@ -523,30 +523,36 @@
       if (v.hunger <= 0) v.hp = Math.max(1, v.hp - 1.4 * dt);
 
       const jobB = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId && b.built) : null;
-      const isGuard = jobB && jobB.type === 'watchtower';
+      const isTowerGuard = jobB && jobB.type === 'watchtower';
+      const isGroundGuard = jobB && jobB.type === 'bonfire';
+      const isGuard = isTowerGuard || isGroundGuard;
       const mustDefend = isGuard || v.forceDefend || state.callToArms;
 
       // Clinic healing if poisoned or low HP
       if ((v.poisoned > 0 || v.hp < v.maxHp * 0.45) && clinics.length > 0 && !mustDefend) {
         const cl = nearestBuilding(v, clinics);
-        if (dist(v.x, v.y, (cl.x + 0.5) * TILE, (cl.y + 0.5) * TILE) > 26) {
-          moveToward(v, (cl.x + 0.5) * TILE, (cl.y + 0.5) * TILE, dt);
+        const cc = bCenter(cl);
+        if (dist(v.x, v.y, cc.x, cc.y) > 26) {
+          v.sheltered = false;
+          moveToward(v, cc.x, cc.y, dt);
         } else {
+          v.sheltered = true;
           v.poisoned = 0;
           v.hp = Math.min(v.maxHp, v.hp + (16 + cl.lv * 6) * dt);
         }
         return;
       }
 
-      // Auto-Rest when out of energy (even daytime)
+      // Auto-Rest when out of energy (goes to player-assigned Home and enters inside!)
       if (v.state === 'rest' && !mustDefend) {
-        const home = nearestBuilding(v, homes) || bf;
+        const myHome = v.homeBuildingId ? state.buildings.find(b => b.id === v.homeBuildingId && b.built) : null;
+        const home = myHome || nearestBuilding(v, homes) || bf;
         const hc = home ? bCenter(home) : { x: 44 * TILE, y: 58 * TILE };
-        if (home && dist(v.x, v.y, hc.x, hc.y) > 26) {
+        if (home && dist(v.x, v.y, hc.x, hc.y) > 24) {
           v.sheltered = false;
           moveToward(v, hc.x, hc.y, dt);
         } else {
-          if (night && home && (home.type === 'hut' || home.type === 'tent')) v.sheltered = true;
+          if (home && (home.type === 'hut' || home.type === 'tent')) v.sheltered = true;
           const rec = home && home.type === 'hut' ? (8 + home.lv * 5) : 6;
           v.energy = Math.min(100, v.energy + rec * dt);
           v.hp = Math.min(v.maxHp, v.hp + rec * 0.6 * dt);
@@ -557,18 +563,18 @@
       v.sheltered = false;
       if (v.energy <= 8 && !mustDefend) { v.state = 'rest'; return; }
 
-      // Combat at Night
+      // Combat at Night (Tower Guard stays on tower; Ground Guard fights on foot near Bonfire!)
       if (night && state.monsters.length > 0 && mustDefend) {
         v.state = 'fight';
         const wep = v.equip.main && D.ITEMS[v.equip.main]?.kind === 'weapon' ? D.ITEMS[v.equip.main] : null;
-        const range = isGuard ? Math.max(140, wep?.range || 125) : (wep?.range || 34);
+        const range = isTowerGuard ? Math.max(140, wep?.range || 125) : (wep?.range || 34);
         const dmg = (wep ? wep.dmg : 6) + v.str * 1.8;
         const target = nearestEntity(v, state.monsters);
         if (target) {
           const d = dist(v.x, v.y, target.x, target.y);
-          if (isGuard && jobB) {
-            const tx = (jobB.x + 0.5) * TILE, ty = (jobB.y + 0.5) * TILE;
-            if (dist(v.x, v.y, tx, ty) > 20) moveToward(v, tx, ty, dt);
+          if (isTowerGuard && jobB) {
+            const tc = bCenter(jobB);
+            if (dist(v.x, v.y, tc.x, tc.y) > 20) moveToward(v, tc.x, tc.y, dt);
           } else if (d > range) moveToward(v, target.x, target.y, dt);
           if (d <= range + 14 && v.atkCd <= 0) {
             v.atkCd = Math.max(0.45, 1.15 - v.agi * 0.04);
@@ -1048,31 +1054,27 @@
   // =========================================================
   function updateQuestBox() {
     if (!state) return;
+    const box = document.getElementById('questBox');
+    const bf = state.buildings.find(b => b.built && b.type === 'bonfire');
+    const hasGuard = bf && state.villagers.some(v => !v.dead && v.jobBuildingId === bf.id);
+
+    // Tutorial ends once player assigns a Guard at Bonfire!
+    if (hasGuard) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+
     let text = '', sub = '';
-    if (!hasBuilt('bonfire')) {
+    if (!bf) {
       const bp = state.buildings.find(b => b.type === 'bonfire');
       text = '1. Bangun Api Ungun (🔥)';
       sub = bp
-        ? `Warga sedang mencari & mengangkut kayu ke Blueprint Api Ungun (${bp.delivered?.wood || 0}/${bp.needed?.wood || 8})...`
-        : 'Klik 🏗️ Bangun → pilih Api Ungun → taruh Blueprint-nya di daratan!';
+        ? `Warga sedang mengangkut kayu (${bp.delivered?.wood || 0}/${bp.needed?.wood || 8})...`
+        : 'Klik 🏗️ Bangun → pilih Api Ungun → letakkan di daratan.';
     } else if (!hasBuilt('tent')) {
       text = '2. Bangun Tenda Kecil (⛺)';
-      sub = 'Basecamp awal untuk simpan barang, tidur, & makan sementara.';
-    } else if (!hasBuilt('woodcutter')) {
-      text = '3. Bangun Pos Penebang (🪓)';
-      sub = 'Tugaskan 1 warga agar produksi Kayu berjalan otomatis.';
-    } else if (!hasBuilt('hunter')) {
-      text = '4. Bangun Pos Berburu (🏹)';
-      sub = 'Pemburu memburu hewan siang & memanen bangkai monster malam!';
-    } else if (!hasBuilt('cookhouse')) {
-      text = '5. Bangun Tempat Makan (🍲)';
-      sub = 'Tugaskan Koki agar warga bisa makan teratur di sini.';
-    } else if (!hasBuilt('workshop')) {
-      text = '6. Menuju Era Alat (Penggergajian → Tambang → Bengkel)';
-      sub = 'Bangun Bengkel Kerja untuk membuka Palu, Kapak, & Senjata!';
+      sub = 'Tempat simpan, tidur, & makan sementara.';
     } else {
-      text = '🏰 Kembangkan Desa ke Abad Pertengahan!';
-      sub = 'Buka Jembatan zona baru, bangun Tungku Bata, & bertahan hingga Bos Hari 100!';
+      text = '3. Tugaskan Penjaga (⚔️)';
+      sub = 'Klik Api Ungun di peta → tugaskan 1 warga sebagai Penjaga jalan kaki.';
     }
     document.getElementById('questText').textContent = text;
     document.getElementById('questSub').textContent = sub;
@@ -1155,20 +1157,19 @@
     if (val > 0) { state.inv[k] = Math.max(0, (state.inv[k] || 0) - val); openBagModal(); }
   };
 
-  // BUILD MODAL (Strict 1-by-1 & A+B=C Progression!)
+  // BUILD MODAL (Only show unlocked buildings!)
   function openBuildModal() {
     let html = `<div class="grid-2">`;
     Object.entries(D.BUILDINGS).forEach(([type, def]) => {
-      const unlocked = isBuildingUnlocked(type);
+      if (!isBuildingUnlocked(type)) return; // Hide locked buildings!
       const count = state.buildings.filter(b => b.type === type).length;
       const cost = getCostForLevel(type, 1);
       const costStr = def.coinCost ? `🪙 ${def.coinCost}` : Object.entries(cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
       const capStr = def.maxCount >= 9999 ? '∞' : `${count}/${def.maxCount}`;
-      const ok = unlocked && count < def.maxCount && (!def.coinCost || state.coins >= def.coinCost);
-      const reqStr = !unlocked ? `🔒 Butuh: ${def.req.map(r => D.BUILDINGS[r].name).join(' + ')}` : '';
-      html += `<div class="card ${unlocked ? '' : 'locked'}">
+      const ok = count < def.maxCount && (!def.coinCost || state.coins >= def.coinCost);
+      html += `<div class="card">
         <div class="row"><strong>${def.ico} ${def.name}</strong><span class="small">${capStr} • Lv ${def.maxLv}</span></div>
-        <div class="small" style="margin:4px 0 6px;">${unlocked ? def.desc : reqStr}</div>
+        <div class="small" style="margin:4px 0 6px;">${def.desc}</div>
         <div class="row">
           <span class="small">${costStr}</span>
           <button class="btn" ${ok ? '' : 'disabled'} onclick="window._pickBuild('${type}')">Pilih</button>
@@ -1176,7 +1177,7 @@
       </div>`;
     });
     html += `</div>`;
-    openModal('🏗️ Bangun Desa (Progresi Bertahap)', html);
+    openModal('🏗️ Bangun', html);
   }
   window._pickBuild = (type) => { closeModal(); startGhost(type); };
 
@@ -1198,10 +1199,11 @@
       </div>
     </div>`;
     if (def.workers > 0 && b.built) {
-      const maxW = def.workers + Math.floor((b.lv - 1) / 2);
+      const maxW = b.type === 'bonfire' ? (1 + b.lv) : (def.workers + Math.floor((b.lv - 1) / 2));
+      const roleTitle = b.type === 'bonfire' ? 'Penjaga Jalan Kaki' : 'Pekerja';
       const assigned = state.villagers.filter(v => !v.dead && v.jobBuildingId === b.id);
       const avail = state.villagers.filter(v => !v.dead && v.jobBuildingId !== b.id);
-      html += `<div class="card"><strong>Pekerja (${assigned.length}/${maxW})</strong>`;
+      html += `<div class="card"><strong>${roleTitle} (${assigned.length}/${maxW})</strong>`;
       assigned.forEach(v => {
         html += `<div class="row" style="margin-top:5px;"><span>${v.gender==='M'?'👨':'👩'} ${v.name} (Lv ${v.lv})</span>
           <button class="btn btn-sec" onclick="window._job(${v.id},null,${b.id})">Lepas</button></div>`;
@@ -1215,8 +1217,33 @@
       }
       html += `</div>`;
     }
+
+    // Manual Resident Assignment for Tent & Hut!
+    if ((b.type === 'tent' || b.type === 'hut') && b.built) {
+      const maxRes = b.type === 'tent' ? 4 : (b.lv * 2);
+      const residents = state.villagers.filter(v => !v.dead && v.homeBuildingId === b.id);
+      const others = state.villagers.filter(v => !v.dead && v.homeBuildingId !== b.id);
+      html += `<div class="card"><strong>🏠 Penghuni (${residents.length}/${maxRes})</strong>`;
+      residents.forEach(v => {
+        html += `<div class="row" style="margin-top:5px;"><span>${v.gender==='M'?'👨':'👩'} ${v.name}</span>
+          <button class="btn btn-sec" onclick="window._home(${v.id},null,${b.id})">Keluarkan</button></div>`;
+      });
+      if (residents.length < maxRes && others.length > 0) {
+        html += `<div class="small" style="margin-top:7px;">Pilih Penghuni:</div>`;
+        others.forEach(v => {
+          html += `<div class="row" style="margin-top:4px;"><span class="small">${v.gender==='M'?'👨':'👩'} ${v.name}</span>
+            <button class="btn btn-success" onclick="window._home(${v.id},${b.id},${b.id})">Tinggal di Sini</button></div>`;
+        });
+      }
+      html += `</div>`;
+    }
     openModal(`${def.ico} ${def.name}`, html);
   }
+  window._home = (vid, bid, reopen) => {
+    const v = state.villagers.find(x => x.id === vid);
+    if (v) v.homeBuildingId = bid;
+    openBuildingModal(reopen);
+  };
   window._upBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
     if (!b || b.upgrading) return;
