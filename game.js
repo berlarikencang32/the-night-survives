@@ -133,6 +133,8 @@
 
     state = {
       slot: slotNum, difficulty: diffId, day: 1, timeInDay: 0, speed: 1,
+      villageName: 'Kamp Penyintas', namedAfterTutorial: false,
+      monstersKilled: 0, bossesKilled: 0,
       coins: 0, inv, eqStock: {}, map,
       unlockedZones: { river_east: false, north_cliff: false, south_peninsula: false },
       buildings: [],
@@ -804,6 +806,8 @@
     if (attacker) gainXp(attacker, 6);
     if (m.hp <= 0) {
       // Leave Carcass on the ground for Hunter to harvest!
+      state.monstersKilled = (state.monstersKilled || 0) + 1;
+      if (m.isBoss) state.bossesKilled = (state.bossesKilled || 0) + 1;
       state.carcasses.push({ id: state.nextId++, x: m.x, y: m.y, col: m.col, drops: m.drops || { raw_meat: 2, leather_raw: 1 } });
       state.coins += m.coins || 5;
       if (m.isLastBoss && !state.bossDefeated100) {
@@ -1058,8 +1062,15 @@
     const bf = state.buildings.find(b => b.built && b.type === 'bonfire');
     const hasGuard = bf && state.villagers.some(v => !v.dead && v.jobBuildingId === bf.id);
 
-    // Tutorial ends once player assigns a Guard at Bonfire!
-    if (hasGuard) { box.style.display = 'none'; return; }
+    // Tutorial ends once player assigns a Guard at Bonfire -> prompt Village Name!
+    if (hasGuard) {
+      box.style.display = 'none';
+      if (!state.namedAfterTutorial) {
+        state.namedAfterTutorial = true;
+        openNameVillageModal();
+      }
+      return;
+    }
     box.style.display = 'block';
 
     let text = '', sub = '';
@@ -1080,12 +1091,64 @@
     document.getElementById('questSub').textContent = sub;
   }
 
+  function openNameVillageModal() {
+    openModal('🏡 Tutorial Selesai! Beri Nama Desamu', `<div class="card">
+      <div class="small" style="margin-bottom:8px;">Sebagai Kepala Desa, tentukan nama untuk permukiman pertamamu:</div>
+      <div class="row">
+        <input type="text" id="villageNameInput" value="${state.villageName || 'Kamp Penyintas'}" maxlength="24" style="flex:1;background:#1e293b;border:1px solid #475569;color:#fff;padding:7px 10px;border-radius:8px;font-size:13px;" />
+        <button class="btn btn-success" onclick="window._saveVillageName()">Simpan</button>
+      </div>
+    </div>`);
+  }
+  window._saveVillageName = () => {
+    const inp = document.getElementById('villageNameInput');
+    if (inp && inp.value.trim()) state.villageName = inp.value.trim();
+    closeModal();
+    showToast(`🏡 Selamat memimpin ${state.villageName}!`);
+  };
+
+  function openProfileModal() {
+    const alive = state.villagers.filter(v => !v.dead).length;
+    const dead = state.villagers.filter(v => v.dead).length;
+    const builtCount = state.buildings.filter(b => b.built).length;
+    const zonesOpen = Object.values(state.unlockedZones || {}).filter(Boolean).length;
+    const vcp = Math.round(getVillageCombatPower());
+    openModal(`👤 Profil — ${state.villageName || 'Kamp Penyintas'}`, `
+      <div class="card">
+        <div class="small" style="margin-bottom:5px;">Nama Desa:</div>
+        <div class="row">
+          <input type="text" id="profNameInput" value="${state.villageName || 'Kamp Penyintas'}" maxlength="24" style="flex:1;background:#1e293b;border:1px solid #475569;color:#fff;padding:6px 9px;border-radius:8px;font-size:12px;" />
+          <button class="btn" onclick="window._renameVillage()">Ganti</button>
+        </div>
+      </div>
+      <div class="card grid-2">
+        <div class="small">📅 Hari Bertahan: <strong style="color:#fff;">Hari ${state.day}</strong></div>
+        <div class="small">🔥 Mode: <strong style="color:#fbbf24;">${D.DIFFICULTIES[state.difficulty].name}</strong></div>
+        <div class="small">👥 Populasi: <strong style="color:#fff;">${alive}/${getPopCap()}</strong> (Gugur: ${dead})</div>
+        <div class="small">🏗️ Bangunan Berdiri: <strong style="color:#fff;">${builtCount}</strong></div>
+        <div class="small">🌉 Zona Terbuka: <strong style="color:#fff;">${zonesOpen}/3</strong></div>
+        <div class="small">⚔️ Kekuatan Desa: <strong style="color:#38bdf8;">${vcp}</strong></div>
+        <div class="small">🐺 Monster Kalah: <strong style="color:#fff;">${state.monstersKilled || 0}</strong></div>
+        <div class="small">👑 Bos Kalah: <strong style="color:#f472b6;">${state.bossesKilled || 0}</strong></div>
+        <div class="small">🪙 Koin: <strong style="color:#fde047;">${state.coins}</strong></div>
+      </div>
+      <div class="row" style="margin-top:4px;">
+        <button class="btn" style="flex:1;" onclick="window._openSaveFromProfile()">💾 Save & Load (5 Slot)</button>
+        <button class="btn btn-danger" onclick="location.reload()">Menu Utama</button>
+      </div>
+    `);
+  }
+  window._renameVillage = () => {
+    const inp = document.getElementById('profNameInput');
+    if (inp && inp.value.trim()) { state.villageName = inp.value.trim(); showToast(`Nama desa diubah: ${state.villageName}`); openProfileModal(); }
+  };
+  window._openSaveFromProfile = () => openSaveModal();
+
   function startPlayUI() {
     document.getElementById('titleScreen').style.display = 'none';
     document.getElementById('hudTop').style.display = 'flex';
     document.getElementById('hudBottom').style.display = 'flex';
     document.getElementById('zoomControls').style.display = 'flex';
-    document.getElementById('questBox').style.display = 'block';
     updateHUD(); updateQuestBox();
   }
 
@@ -1095,11 +1158,16 @@
     const hrs = Math.floor((state.timeInDay / D.DAY_SECONDS) * 24 + 6) % 24;
     const mins = Math.floor(((state.timeInDay / D.DAY_SECONDS) * 24 * 60) % 60);
     document.getElementById('clockBadge').textContent = `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
-    document.getElementById('diffBadge').textContent = D.DIFFICULTIES[state.difficulty].name;
     document.getElementById('popBadge').textContent = `👥 ${state.villagers.filter(v => !v.dead).length}/${getPopCap()}`;
     document.getElementById('coinBadge').textContent = `🪙 ${state.coins}`;
     document.getElementById('callArmsBtn').classList.toggle('active', state.callToArms);
     document.getElementById('bagAlert').style.display = (state.inv.food < 4 || getStorageUsed() >= getStorageCap() * 0.95) ? 'block' : 'none';
+
+    // Progressive Disclosure: Hide locked features until unlocked!
+    document.getElementById('btnBag').style.display = (hasBuilt('tent') || hasBuilt('warehouse')) ? 'flex' : 'none';
+    document.getElementById('btnCraft').style.display = (hasBuilt('workshop') || hasBuilt('blacksmith')) ? 'flex' : 'none';
+    document.getElementById('btnTrade').style.display = hasBuilt('trade_port') ? 'flex' : 'none';
+    document.getElementById('coinBadge').style.display = (state.coins > 0 || hasBuilt('trade_port')) ? 'flex' : 'none';
   }
 
   function openModal(title, html) {
@@ -1424,7 +1492,7 @@
     qb.classList.toggle('expanded');
     document.getElementById('questMinBtn').textContent = qb.classList.contains('expanded') ? '−' : '+';
   };
-  document.getElementById('saveMenuBtn').onclick = openSaveModal;
+  document.getElementById('profileBtn').onclick = openProfileModal;
   document.getElementById('btnBag').onclick = openBagModal;
   document.getElementById('btnBuild').onclick = openBuildModal;
   document.getElementById('btnVillagers').onclick = openVillagersListModal;

@@ -29,9 +29,9 @@
 <!-- Top Landscape HUD -->
 <div class="hud-top" id="hudTop" style="display:none;">
   <div class="hud-group">
+    <button class="speed-btn" id="profileBtn" title="Profil & Statistik Desa">👤</button>
     <div class="badge" id="dayBadge">☀️ Hari 1</div>
     <div class="badge" id="clockBadge" style="color:#fbbf24;">06:00</div>
-    <div class="badge" id="diffBadge" style="color:#94a3b8;font-size:11px;">Normal</div>
     <button class="speed-btn" data-spd="0">⏸</button>
     <button class="speed-btn active" data-spd="1">1x</button>
     <button class="speed-btn" data-spd="2">2x</button>
@@ -39,9 +39,8 @@
   </div>
   <div class="hud-group">
     <div class="badge" id="popBadge">👥 4/4</div>
-    <div class="badge" id="coinBadge" style="color:#fde047;">🪙 0</div>
+    <div class="badge" id="coinBadge" style="color:#fde047;display:none;">🪙 0</div>
     <button class="speed-btn" id="callArmsBtn" title="Paksa warga bertahan">⚔️ Siaga</button>
-    <button class="speed-btn" id="saveMenuBtn">💾 Save</button>
   </div>
 </div>
 
@@ -49,7 +48,7 @@
 <div id="questBox">
   <div class="q-head">
     <span>📜 Panduan Awal</span>
-    <button id="questMinBtn" title="Sembunyikan/Tampilkan">−</button>
+    <button id="questMinBtn" title="Perlebar/Perkecil">+</button>
   </div>
   <div id="questContent">
     <div class="q-body" id="questText">Memuat misi...</div>
@@ -72,13 +71,13 @@
   <button class="zoom-btn" id="centerBtn" title="Fokus ke Kamp">🔥</button>
 </div>
 
-<!-- Bottom Clean HUD -->
+<!-- Right Vertical Clean HUD (Progressive Disclosure!) -->
 <div class="hud-bottom" id="hudBottom" style="display:none;">
-  <button class="nav-btn" id="btnBag"><span class="dot-alert" id="bagAlert"></span><span class="ico">🎒</span><span class="lbl">Tas</span></button>
+  <button class="nav-btn" id="btnBag" style="display:none;"><span class="dot-alert" id="bagAlert"></span><span class="ico">🎒</span><span class="lbl">Tas</span></button>
   <button class="nav-btn" id="btnBuild"><span class="ico">🏗️</span><span class="lbl">Bangun</span></button>
   <button class="nav-btn" id="btnVillagers"><span class="ico">👥</span><span class="lbl">Warga</span></button>
-  <button class="nav-btn" id="btnCraft"><span class="ico">⚒️</span><span class="lbl">Craft</span></button>
-  <button class="nav-btn" id="btnTrade"><span class="ico">⛵</span><span class="lbl">Dagang</span></button>
+  <button class="nav-btn" id="btnCraft" style="display:none;"><span class="ico">⚒️</span><span class="lbl">Craft</span></button>
+  <button class="nav-btn" id="btnTrade" style="display:none;"><span class="ico">⛵</span><span class="lbl">Dagang</span></button>
 </div>
 
 <!-- Modal -->
