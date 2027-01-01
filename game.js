@@ -26,86 +26,89 @@
   // =========================================================
   // 1. SEMI-PROCEDURAL 56x38 MAP + 3 LOCKED ZONES
   // =========================================================
+  function getSize(type) { return (D.FOOTPRINTS && D.FOOTPRINTS[type]) || [2, 2]; }
+  function bCenter(b) {
+    const [bw, bh] = getSize(b.type);
+    return { x: (b.x + bw / 2) * TILE, y: (b.y + bh / 2) * TILE };
+  }
+
   function generateMap() {
     const grid = [], zoneGrid = [];
     for (let y = 0; y < MAP_H; y++) {
       const row = [], zRow = [];
       for (let x = 0; x < MAP_W; x++) {
         let t = 'land', z = null;
-        if (y <= 3) t = 'mountain';
-        else if (y <= 9) { t = 'land'; z = 'north_cliff'; } // Zone B: High Plateau
-        else if (y === 10) t = 'cliff'; // Cliff barrier separating North Plateau
-        else if (y <= 15) t = 'forest';
-        else if (y <= 30) t = 'land';
-        else if (y <= 33) t = 'beach';
+        if (y <= 6) t = 'mountain';
+        else if (y <= 18) { t = 'land'; z = 'north_cliff'; }
+        else if (y <= 20) t = 'cliff';
+        else if (y <= 30) t = 'forest';
+        else if (y <= 60) t = 'land';
+        else if (y <= 66) t = 'beach';
         else t = 'ocean';
 
-        // Zone C: Ancient Peninsula in SE ocean
-        if (x >= 44 && x <= 53 && y >= 31 && y <= 35) {
-          t = (y === 35 || x === 53) ? 'beach' : 'land';
+        if (x >= 88 && x <= 106 && y >= 62 && y <= 70) {
+          t = (y >= 69 || x >= 105) ? 'beach' : 'land';
           z = 'south_peninsula';
         }
-        if (x === 43 && y >= 31 && y <= 35) t = 'ocean'; // Sea channel
+        if (x >= 86 && x <= 87 && y >= 62 && y <= 70) t = 'ocean';
 
-        row.push(t);
-        zRow.push(z);
+        row.push(t); zRow.push(z);
       }
-      grid.push(row);
-      zoneGrid.push(zRow);
+      grid.push(row); zoneGrid.push(zRow);
     }
 
-    // Randomized River separating East Bank (Zone A: river_east)
-    let rx = 36 + Math.floor(Math.random() * 5);
-    for (let y = 10; y <= 34; y++) {
-      grid[y][rx] = 'water';
-      grid[y][rx + 1] = 'water';
-      for (let x = rx + 2; x < MAP_W; x++) {
-        if (y >= 11 && y <= 30 && !zoneGrid[y][x]) zoneGrid[y][x] = 'river_east';
+    // Randomized River separating East Bank (Zone A)
+    let rx = 72 + Math.floor(Math.random() * 8);
+    for (let y = 20; y <= 68; y++) {
+      for (let w = 0; w < 3; w++) if (grid[y][rx + w]) grid[y][rx + w] = 'water';
+      for (let x = rx + 3; x < MAP_W; x++) {
+        if (y >= 21 && y <= 60 && !zoneGrid[y][x]) zoneGrid[y][x] = 'river_east';
       }
-      if (Math.random() < 0.25) rx = Math.max(33, Math.min(41, rx + (Math.random() < 0.5 ? -1 : 1)));
+      if (Math.random() < 0.22) rx = Math.max(66, Math.min(82, rx + (Math.random() < 0.5 ? -1 : 1)));
     }
 
     // Randomized Lake on West side
-    const lx = 7 + Math.floor(Math.random() * 8);
-    const ly = 20 + Math.floor(Math.random() * 6);
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        if (Math.abs(dx) + Math.abs(dy) <= 3 && grid[ly + dy]?.[lx + dx] === 'land') {
-          grid[ly + dy][lx + dx] = 'water';
-        }
+    const lx = 14 + Math.floor(Math.random() * 14);
+    const ly = 40 + Math.floor(Math.random() * 12);
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) <= 5 && grid[ly + dy]?.[lx + dx] === 'land') grid[ly + dy][lx + dx] = 'water';
       }
     }
 
-    // 3 Bridges to unlock the 3 Zones
     const bridges = [
-      { zoneId: 'river_east', x: rx, y: 22 },
-      { zoneId: 'north_cliff', x: 24, y: 10 },
-      { zoneId: 'south_peninsula', x: 43, y: 32 }
+      { zoneId: 'river_east', x: rx, y: 44 },
+      { zoneId: 'north_cliff', x: 48, y: 19 },
+      { zoneId: 'south_peninsula', x: 86, y: 64 }
     ];
 
-    // Randomized Mine Nodes (2 in main land, 2 in East Bank, 2 in North Cliff)
+    // Randomized Mine Clusters (3x3 mine patches)
     const placeMine = (x1, x2, y1, y2) => {
-      for (let tries = 0; tries < 60; tries++) {
+      for (let tries = 0; tries < 80; tries++) {
         const mx = x1 + Math.floor(Math.random() * (x2 - x1));
         const my = y1 + Math.floor(Math.random() * (y2 - y1));
-        if (grid[my]?.[mx] === 'land' || grid[my]?.[mx] === 'forest') { grid[my][mx] = 'mine'; return; }
+        if (grid[my]?.[mx] === 'land' || grid[my]?.[mx] === 'forest') {
+          for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+            if (grid[my + dy]?.[mx + dx]) grid[my + dy][mx + dx] = 'mine';
+          }
+          return;
+        }
       }
     };
-    placeMine(6, 30, 14, 22);
-    placeMine(12, 32, 16, 24);
-    placeMine(42, 52, 15, 27);
-    placeMine(10, 40, 5, 9);
-    placeMine(10, 40, 5, 9);
+    placeMine(12, 58, 30, 44);
+    placeMine(24, 62, 34, 48);
+    placeMine(84, 102, 30, 52);
+    placeMine(20, 76, 9, 15);
+    placeMine(20, 76, 9, 15);
 
-    // Forest Props
     const props = [];
-    for (let y = 11; y <= 17; y++) {
-      for (let x = 2; x < MAP_W - 2; x++) {
+    for (let y = 22; y <= 33; y += 2) {
+      for (let x = 4; x < MAP_W - 4; x += 2) {
         if (grid[y][x] === 'forest') {
           const r = Math.random();
-          if (r < 0.44) props.push({ x, y, kind: 'tree', amt: 100 });
-          else if (r < 0.54) props.push({ x, y, kind: 'herb', amt: 100 });
-          else if (r < 0.62) props.push({ x, y, kind: 'poison', amt: 100 });
+          if (r < 0.45) props.push({ x, y, kind: 'tree', amt: 100 });
+          else if (r < 0.56) props.push({ x, y, kind: 'herb', amt: 100 });
+          else if (r < 0.64) props.push({ x, y, kind: 'poison', amt: 100 });
         }
       }
     }
@@ -114,33 +117,33 @@
 
   function createNewGame(diffId, slotNum) {
     const map = generateMap();
-    const startX = 22, startY = 29; // Near shore/land edge!
+    const startX = 44, startY = 58;
     const inv = {};
     Object.keys(D.RESOURCES).forEach(k => inv[k] = 0);
-    // Start from ZERO buildings, empty-handed, just a few twigs & berries
-    inv.wood = 4; inv.food = 8;
+    inv.wood = 4; inv.food = 10;
 
     const villagers = [
-      makeVillager(1, 'Bima', 'M', startX - 1, startY, { str: 5, agi: 3, int: 2 }),
-      makeVillager(2, 'Raka', 'M', startX + 1, startY, { str: 4, agi: 5, int: 2 }),
-      makeVillager(3, 'Sari', 'F', startX - 1, startY + 1, { str: 2, agi: 4, int: 5 }),
-      makeVillager(4, 'Laras', 'F', startX + 1, startY + 1, { str: 3, agi: 4, int: 4 })
+      makeVillager(1, 'Bima', 'M', startX - 2, startY, { str: 5, agi: 3, int: 2 }),
+      makeVillager(2, 'Raka', 'M', startX + 2, startY, { str: 4, agi: 5, int: 2 }),
+      makeVillager(3, 'Sari', 'F', startX - 2, startY + 2, { str: 2, agi: 4, int: 5 }),
+      makeVillager(4, 'Laras', 'F', startX + 2, startY + 2, { str: 3, agi: 4, int: 4 })
     ];
 
     state = {
       slot: slotNum, difficulty: diffId, day: 1, timeInDay: 0, speed: 1,
       coins: 0, inv, eqStock: {}, map,
       unlockedZones: { river_east: false, north_cliff: false, south_peninsula: false },
-      buildings: [], // Start from 0 — must build Bonfire first!
+      buildings: [],
       villagers, animals: [], carcasses: [], monsters: [], projectiles: [],
+      pendingRecruit: null,
       nextId: 10, callToArms: false, bossDefeated100: false, nightSpawned: false,
       savedAt: new Date().toLocaleString('id-ID'), gameOver: false
     };
     spawnDayAnimals();
 
-    cam.x = (startX + 0.5) * TILE;
-    cam.y = (startY - 1) * TILE;
-    cam.zoom = 0.95;
+    cam.x = (startX + 1) * TILE;
+    cam.y = (startY - 2) * TILE;
+    cam.zoom = 1.0;
 
     saveToSlot(slotNum, true);
     startPlayUI();
@@ -249,14 +252,33 @@
     });
   }
   function canPlaceBuilding(type, tx, ty, ignoreId = null) {
-    if (tx < 1 || ty < 1 || tx >= MAP_W - 1 || ty >= MAP_H - 1) return false;
-    const zone = state.map.zoneGrid[ty][tx];
-    if (zone && !state.unlockedZones[zone]) return false; // Locked zone!
+    const [gw, gh] = getSize(type);
+    if (tx < 1 || ty < 1 || tx + gw >= MAP_W - 1 || ty + gh >= MAP_H - 1) return false;
     const def = D.BUILDINGS[type];
-    const tile = state.map.grid[ty][tx];
-    if (state.buildings.some(b => b.id !== ignoreId && b.x === tx && b.y === ty)) return false;
-    if (def.terrain.includes('water_edge')) return (tile === 'land' || tile === 'beach') && isNearWater(tx, ty);
-    return def.terrain.includes(tile);
+    let hasWaterEdge = false;
+    for (let dy = 0; dy < gh; dy++) {
+      for (let dx = 0; dx < gw; dx++) {
+        const cx = tx + dx, cy = ty + dy;
+        const zone = state.map.zoneGrid[cy][cx];
+        if (zone && !state.unlockedZones[zone]) return false;
+        const tile = state.map.grid[cy][cx];
+        if (def.terrain.includes('water_edge')) {
+          if (tile !== 'land' && tile !== 'beach') return false;
+          if (isNearWater(cx, cy)) hasWaterEdge = true;
+        } else if (!def.terrain.includes(tile)) {
+          return false;
+        }
+        // Check overlap with any existing multi-tile building
+        const overlap = state.buildings.some(b => {
+          if (b.id === ignoreId) return false;
+          const [bw, bh] = getSize(b.type);
+          return cx >= b.x && cx < b.x + bw && cy >= b.y && cy < b.y + bh;
+        });
+        if (overlap) return false;
+      }
+    }
+    if (def.terrain.includes('water_edge') && !hasWaterEdge) return false;
+    return true;
   }
   function getRoadSpeedMult(x, y) {
     const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
@@ -265,16 +287,32 @@
   }
 
   // =========================================================
-  // 4. SIMULATION LOOP (DAY/NIGHT, ANIMALS, CARCASSES, AI)
+  // 4. ADAPTIVE BALANCING & SILENT AI DIRECTOR
   // =========================================================
+  function getVillageCombatPower() {
+    let vcp = 0;
+    state.villagers.filter(v => !v.dead).forEach(v => {
+      const wep = v.equip.main && D.ITEMS[v.equip.main]?.kind === 'weapon' ? D.ITEMS[v.equip.main].dmg : 4;
+      const arm = v.equip.armor && D.ITEMS[v.equip.armor] ? D.ITEMS[v.equip.armor].hp * 0.1 : 0;
+      vcp += 10 + v.str * 1.5 + wep + arm;
+    });
+    state.buildings.filter(b => b.built && b.type === 'watchtower').forEach(b => { vcp += 20 + b.lv * 8; });
+    return Math.max(30, vcp);
+  }
+  function isVillageStruggling() {
+    const alive = state.villagers.filter(v => !v.dead).length;
+    const expected = 55 + state.day * 8;
+    return alive <= 3 || getVillageCombatPower() < expected * 0.72 || state.inv.food < 3;
+  }
+
   function isNight() { return state.timeInDay >= D.DAY_SECONDS * D.DAY_RATIO; }
 
   function spawnDayAnimals() {
-    if (state.animals.length >= 6) return;
-    for (let i = 0; i < 4; i++) {
-      const tx = 5 + Math.floor(Math.random() * 26);
-      const ty = 16 + Math.floor(Math.random() * 12);
-      if (state.map.grid[ty][tx] === 'land') {
+    const targetCount = isVillageStruggling() ? 8 : 5;
+    while (state.animals.length < targetCount) {
+      const tx = 14 + Math.floor(Math.random() * 48);
+      const ty = 32 + Math.floor(Math.random() * 24);
+      if (state.map.grid[ty]?.[tx] === 'land') {
         const isDeer = Math.random() < 0.45;
         state.animals.push({
           id: state.nextId++, kind: isDeer ? 'deer' : 'rabbit',
@@ -283,7 +321,7 @@
           tx: (tx + 0.5) * TILE, ty: (ty + 0.5) * TILE,
           drops: isDeer ? { raw_meat: 5, leather_raw: 3, bone: 2 } : { raw_meat: 2, leather_raw: 1 }
         });
-      }
+      } else break;
     }
   }
 
@@ -304,7 +342,7 @@
       spawnNightWave();
     }
     if (!isNight() && state.monsters.length > 0) {
-      state.monsters.forEach(m => { m.hp -= 40 * simDt; });
+      state.monsters.forEach(m => { m.hp -= 45 * simDt; });
       state.monsters = state.monsters.filter(m => m.hp > 0);
     }
 
@@ -319,37 +357,83 @@
   function onNewDay() {
     state.map.props.forEach(p => { p.amt = Math.min(100, p.amt + 50); });
     spawnDayAnimals();
+
+    // Wake up sheltered villagers
+    state.villagers.forEach(v => { v.sheltered = false; });
+
+    // Silent AI Director: higher recruit chance when struggling!
     const alive = state.villagers.filter(v => !v.dead).length;
-    if (alive < getPopCap() && state.inv.food >= 5 && Math.random() < 0.65) {
+    const recruitChance = isVillageStruggling() ? 0.92 : 0.60;
+    if (alive < getPopCap() && !state.pendingRecruit && Math.random() < recruitChance) {
       const gender = Math.random() < 0.5 ? 'M' : 'F';
       const pool = gender === 'M' ? D.MALE_NAMES : D.FEMALE_NAMES;
       const name = pool[Math.floor(Math.random() * pool.length)];
-      const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 22, y: 28 };
-      state.villagers.push(makeVillager(state.nextId++, name, gender, bf.x, bf.y + 1, {
-        str: 2 + Math.floor(Math.random() * 4), agi: 2 + Math.floor(Math.random() * 4), int: 2 + Math.floor(Math.random() * 4)
-      }));
-      showToast(`🎉 Penyintas baru bergabung: ${name}!`);
+      state.pendingRecruit = {
+        name, gender,
+        str: 2 + Math.floor(Math.random() * 5),
+        agi: 2 + Math.floor(Math.random() * 5),
+        int: 2 + Math.floor(Math.random() * 5)
+      };
+      openRecruitModal();
     }
     saveToSlot(state.slot, true);
     showToast(`☀️ Hari ${state.day} dimulai! (Auto-Saved)`);
   }
 
+  function openRecruitModal() {
+    const r = state.pendingRecruit;
+    if (!r) return;
+    const alive = state.villagers.filter(v => !v.dead).length;
+    openModal('🏃 Penyintas Baru Datang!', `<div class="card">
+      <div class="row"><strong>${r.gender === 'M' ? '👨' : '👩'} ${r.name}</strong><span class="tag">Meminta Bergabung</span></div>
+      <div class="small" style="margin:6px 0;">Stat: <strong>STR ${r.str}</strong> • <strong>AGI ${r.agi}</strong> • <strong>INT ${r.int}</strong></div>
+      <div class="small" style="margin:6px 0;">Kondisi Desa: 👥 Populasi <strong>${alive}/${getPopCap()}</strong> • 🍲 Makanan Matang <strong>${Math.floor(state.inv.food)}</strong></div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn btn-success" onclick="window._decideRecruit(true)">✅ Terima ke Desa</button>
+        <button class="btn btn-danger" onclick="window._decideRecruit(false)">❌ Tolak</button>
+      </div>
+    </div>`);
+  }
+  window._decideRecruit = (accept) => {
+    const r = state.pendingRecruit;
+    state.pendingRecruit = null;
+    closeModal();
+    if (accept && r) {
+      const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 44, y: 58 };
+      state.villagers.push(makeVillager(state.nextId++, r.name, r.gender, bf.x, bf.y + 3, { str: r.str, agi: r.agi, int: r.int }));
+      showToast(`🎉 ${r.name} resmi bergabung ke desa!`);
+    } else if (r) {
+      showToast(`${r.name} melanjutkan perjalanannya.`);
+    }
+  };
+
   function spawnNightWave() {
     const diff = D.DIFFICULTIES[state.difficulty];
     const d = state.day;
-    const trend = Math.min(100, d) / 10;
-    const gacha = [0.78, 0.9, 1.0, 1.15, 1.28][Math.floor(Math.random() * 5)];
-    const power = (1 + trend * 0.85) * gacha * diff.monsterMult;
+
+    // Gentle early game for Mudah (Day 1 safe!)
+    if (state.difficulty === 'mudah' && d === 1) {
+      showToast('🌙 Malam Hari 1 (Mode Mudah): Hutan masih tenang. Gunakan waktu untuk bersiap!');
+      return;
+    }
+
+    // Adaptive Power Scaling vs Village Combat Power + Silent AI Director aid
+    const vcp = getVillageCombatPower();
+    const modeScale = { mudah: 0.55, normal: 0.82, berat: 1.02, mimpi_buruk: 1.18 }[state.difficulty] || 0.82;
+    const gacha = isVillageStruggling() ? 0.78 : [0.80, 0.90, 1.0, 1.12, 1.24][Math.floor(Math.random() * 5)];
+    const targetPower = vcp * modeScale * gacha;
 
     const pool = D.MONSTERS.filter(m => m.minDay <= d);
-    const count = Math.min(28, Math.max(2, Math.round(1.5 + power * 1.3)));
-    for (let i = 0; i < count; i++) {
+    const maxCount = d <= 2 ? (state.difficulty === 'mudah' ? 1 : 2) : Math.min(24, Math.max(1, Math.round(targetPower / 32)));
+
+    for (let i = 0; i < maxCount; i++) {
       const k = pool[Math.floor(Math.random() * pool.length)];
-      const hp = Math.round(k.hp * (0.7 + power * 0.35));
+      const hpScale = Math.max(0.55, Math.min(2.2, (0.6 + d * 0.015) * diff.monsterMult));
+      const hp = Math.round(k.hp * hpScale);
       state.monsters.push({
-        id: state.nextId++, name: k.name, isBoss: false,
-        x: (4 + Math.floor(Math.random() * 30)) * TILE, y: (11 + Math.floor(Math.random() * 3)) * TILE,
-        hp, maxHp: hp, dmg: Math.round(k.dmg * (0.75 + power * 0.2)),
+        id: state.nextId++, name: k.name, isBoss: false, flying: !!k.flying,
+        x: (12 + Math.floor(Math.random() * 52)) * TILE, y: (22 + Math.floor(Math.random() * 6)) * TILE,
+        hp, maxHp: hp, dmg: Math.round(k.dmg * Math.max(0.6, diff.monsterMult * (0.7 + d * 0.01))),
         spd: k.spd, col: k.col, r: k.r, poison: k.poison, drops: k.drops, atkCd: 0
       });
     }
@@ -357,14 +441,14 @@
       const b = D.BOSSES[d];
       const bhp = Math.round(b.hp * diff.monsterMult);
       state.monsters.push({
-        id: state.nextId++, name: b.name, isBoss: true, isLastBoss: !!b.isLast,
-        x: 22 * TILE, y: 12 * TILE, hp: bhp, maxHp: bhp,
+        id: state.nextId++, name: b.name, isBoss: true, isLastBoss: !!b.isLast, flying: false,
+        x: 44 * TILE, y: 24 * TILE, hp: bhp, maxHp: bhp,
         dmg: Math.round(b.dmg * diff.monsterMult), spd: b.spd, col: b.col, r: b.r,
         coins: b.coins, drops: b.drops, atkCd: 0
       });
       showToast(`⚠️ MALAM BOSS HARI ${d}: ${b.name} MUNCUL!`);
     } else {
-      showToast(`🌙 Malam tiba! ${count} hewan mutan muncul dari kegelapan hutan!`);
+      showToast(`🌙 Malam tiba! ${maxCount} hewan mutan muncul dari kegelapan hutan!`);
     }
   }
 
@@ -420,16 +504,20 @@
       // Auto-Rest when out of energy (even daytime)
       if (v.state === 'rest' && !mustDefend) {
         const home = nearestBuilding(v, homes) || bf;
-        if (home && dist(v.x, v.y, (home.x + 0.5) * TILE, (home.y + 0.5) * TILE) > 26) {
-          moveToward(v, (home.x + 0.5) * TILE, (home.y + 0.5) * TILE, dt);
+        const hc = home ? bCenter(home) : { x: 44 * TILE, y: 58 * TILE };
+        if (home && dist(v.x, v.y, hc.x, hc.y) > 26) {
+          v.sheltered = false;
+          moveToward(v, hc.x, hc.y, dt);
         } else {
+          if (night && home && (home.type === 'hut' || home.type === 'tent')) v.sheltered = true;
           const rec = home && home.type === 'hut' ? (8 + home.lv * 5) : 6;
           v.energy = Math.min(100, v.energy + rec * dt);
           v.hp = Math.min(v.maxHp, v.hp + rec * 0.6 * dt);
-          if (v.energy >= 90 && !night) v.state = 'idle';
+          if (v.energy >= 90 && !night) { v.state = 'idle'; v.sheltered = false; }
         }
         return;
       }
+      v.sheltered = false;
       if (v.energy <= 8 && !mustDefend) { v.state = 'rest'; return; }
 
       // Combat at Night
@@ -684,38 +772,67 @@
 
   function updateMonsters(dt) {
     const bf = state.buildings.find(b => b.type === 'bonfire');
-    const lightR = bf ? (135 + bf.lv * 26) : 100;
+    const bfC = bf ? bCenter(bf) : { x: 44 * TILE, y: 58 * TILE };
+    const lightR = bf ? (150 + bf.lv * 26) : 120;
+
     state.monsters.forEach(m => {
       if (m.atkCd > 0) m.atkCd -= dt;
-      const inLight = bf && dist(m.x, m.y, (bf.x + 0.5) * TILE, (bf.y + 0.5) * TILE) < lightR;
+      const inLight = bf && dist(m.x, m.y, bfC.x, bfC.y) < lightR;
       const spd = m.spd * (inLight ? 0.8 : 1.0);
-      const defenders = state.villagers.filter(v => !v.dead && v.state === 'fight');
-      let target = nearestEntity(m, defenders), isBld = false;
+
+      // TARGET = HUMANS ONLY!
+      // - Sheltered villagers inside Tent/Hut are safe.
+      // - Watchtower archers can ONLY be targeted by flying monsters (e.g., Kelelawar Spore)!
+      const validHumans = state.villagers.filter(v => {
+        if (v.dead || v.sheltered) return false;
+        const jb = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId && b.built) : null;
+        const onTower = jb && jb.type === 'watchtower';
+        if (onTower && !m.flying) return false; // Ground monsters CANNOT attack tower archers!
+        return true;
+      });
+
+      const target = nearestEntity(m, validHumans);
       if (!target) {
-        const bTargets = state.buildings.filter(b => b.built && b.hp > 0);
-        target = nearestBuilding(m, bTargets); isBld = true;
+        // No reachable human -> prowl near outskirts of camp until dawn!
+        const ang = Math.atan2(bfC.y - m.y, bfC.x - m.x);
+        if (dist(m.x, m.y, bfC.x, bfC.y) > lightR + 30) {
+          m.x += Math.cos(ang) * spd * 0.5 * dt;
+          m.y += Math.sin(ang) * spd * 0.5 * dt;
+        }
+        return;
       }
-      if (!target) return;
-      const tx = isBld ? (target.x + 0.5) * TILE : target.x;
-      const ty = isBld ? (target.y + 0.5) * TILE : target.y;
-      if (dist(m.x, m.y, tx, ty) > 26) {
-        const ang = Math.atan2(ty - m.y, tx - m.x);
-        m.x += Math.cos(ang) * spd * dt; m.y += Math.sin(ang) * spd * dt;
+
+      // Check if a Wall blocks a ground monster's immediate path
+      const blockingWall = !m.flying ? state.buildings.find(b => b.built && b.type === 'wall' && dist(m.x, m.y, (b.x + 0.5) * TILE, (b.y + 0.5) * TILE) < 26) : null;
+      if (blockingWall) {
+        if (m.atkCd <= 0) {
+          m.atkCd = 1.25;
+          blockingWall.hp -= m.dmg;
+          if (blockingWall.hp <= 0) {
+            state.buildings = state.buildings.filter(b => b.id !== blockingWall.id);
+            showToast('💥 Pagar Pertahanan jebol diterobos monster!');
+          }
+        }
+        return;
+      }
+
+      if (dist(m.x, m.y, target.x, target.y) > 22) {
+        const ang = Math.atan2(target.y - m.y, target.x - m.x);
+        m.x += Math.cos(ang) * spd * dt;
+        m.y += Math.sin(ang) * spd * dt;
       } else if (m.atkCd <= 0) {
         m.atkCd = 1.25;
         const hitDmg = m.dmg * (inLight ? 0.8 : 1.0);
-        if (isBld) {
-          target.hp -= hitDmg;
-          if (target.hp <= 0) {
-            if (target.type === 'bonfire') { state.gameOver = true; showToast('💀 Api Ungun padam! Muat Save Slot untuk mencoba lagi.'); }
-            else { state.buildings = state.buildings.filter(b => b.id !== target.id); showToast(`💥 ${D.BUILDINGS[target.type].name} hancur!`); }
-          }
-        } else {
-          target.hp -= hitDmg;
-          if (m.poison) target.poisoned = 5;
-          if (target.hp <= 0) {
-            if (D.DIFFICULTIES[state.difficulty].permadeath) { target.dead = true; showToast(`💀 ${target.name} gugur!`); }
-            else { target.hp = 15; target.energy = 0; target.state = 'rest'; target.forceDefend = false; showToast(`🤕 ${target.name} pingsan!`); }
+        target.hp -= hitDmg;
+        if (m.poison) target.poisoned = 5;
+        if (target.hp <= 0) {
+          if (D.DIFFICULTIES[state.difficulty].permadeath) {
+            target.dead = true;
+            showToast(`💀 ${target.name} gugur dalam pertempuran!`);
+          } else {
+            target.hp = 20; target.energy = 0; target.state = 'rest';
+            target.sheltered = true; target.forceDefend = false;
+            showToast(`🤕 ${target.name} pingsan & berlindung ke pondok!`);
           }
         }
       }
@@ -840,16 +957,19 @@
       return;
     }
 
-    // Click Bridge to unlock Locked Zone!
-    const br = state.map.bridges.find(b => b.x === tx && b.y === ty && !state.unlockedZones[b.zoneId]);
+    // Click Bridge (2x2) to unlock Locked Zone!
+    const br = state.map.bridges.find(b => tx >= b.x && tx < b.x + 2 && ty >= b.y && ty < b.y + 2 && !state.unlockedZones[b.zoneId]);
     if (br) { openZoneModal(br.zoneId); return; }
 
     // Click Villager
-    const clickedV = state.villagers.find(v => !v.dead && dist(w.x, w.y, v.x, v.y) < 18);
+    const clickedV = state.villagers.find(v => !v.dead && !v.sheltered && dist(w.x, w.y, v.x, v.y) < 18);
     if (clickedV) { openVillagerModal(clickedV.id); return; }
 
-    // Click Building
-    const clickedB = state.buildings.find(b => b.x === tx && b.y === ty);
+    // Click Multi-Tile Building
+    const clickedB = state.buildings.find(b => {
+      const [bw, bh] = getSize(b.type);
+      return tx >= b.x && tx < b.x + bw && ty >= b.y && ty < b.y + bh;
+    });
     if (clickedB) { openBuildingModal(clickedB.id); return; }
   }
 

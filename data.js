@@ -2,9 +2,9 @@
 // THE NIGHT SURVIVES — STAGE 2 MASTER GAME DATA (GDD)
 // =========================================================
 window.TNS_DATA = {
-  TILE: 48,
-  MAP_W: 56,
-  MAP_H: 38,
+  TILE: 24,
+  MAP_W: 112,
+  MAP_H: 76,
   DAY_SECONDS: 240,
   DAY_RATIO: 0.62,
 
@@ -189,6 +189,17 @@ window.TNS_DATA = {
       req: ['trade_port'], baseCost: {}, coinCost: 80, isDecor: true, terrain: ['land', 'beach'],
       desc: 'Dekorasi bercahaya hangat di malam hari.'
     }
+  },
+
+  // Multi-tile footprints (w x h in 24px tiles)
+  FOOTPRINTS: {
+    road: [1, 1], wall: [1, 1], decor_lantern: [1, 1], decor_statue: [2, 2],
+    bonfire: [2, 2], tent: [2, 2], well: [2, 2], watchtower: [2, 2],
+    hut: [3, 3], warehouse: [3, 3], woodcutter: [3, 3], hunter: [3, 3],
+    cookhouse: [3, 3], fishing_dock: [3, 2], sawmill: [3, 3], mine: [3, 3],
+    brick_kiln: [3, 3], workshop: [3, 3], tannery: [3, 3], windmill: [3, 3],
+    weaver: [3, 3], smelter: [3, 3], blacksmith: [3, 3], apothecary: [3, 3],
+    infirmary: [3, 3], farm: [4, 3], ranch: [4, 3], barracks: [4, 3], trade_port: [4, 3]
   },
 
   // 3 Locked Map Zones unlocked by building bridges/stairs!
