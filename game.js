@@ -494,13 +494,16 @@
   function updateAnimals(dt) {
     if (isNight()) return;
     state.animals.forEach(a => {
-      if (dist(a.x, a.y, a.tx, a.ty) < 10 || Math.random() < 0.01) {
-        a.tx = a.x + (Math.random() - 0.5) * TILE * 5;
-        a.ty = Math.max(16 * TILE, Math.min(29 * TILE, a.y + (Math.random() - 0.5) * TILE * 4));
+      if (dist(a.x, a.y, a.tx, a.ty) < 14 || Math.random() < 0.01) {
+        for (let tries = 0; tries < 8; tries++) {
+          const ntx = Math.floor(a.x / TILE) + Math.floor((Math.random() - 0.5) * 10);
+          const nty = Math.floor(a.y / TILE) + Math.floor((Math.random() - 0.5) * 10);
+          if (isTileWalkable(ntx, nty)) {
+            a.tx = (ntx + 0.5) * TILE; a.ty = (nty + 0.5) * TILE; break;
+          }
+        }
       } else {
-        const ang = Math.atan2(a.ty - a.y, a.tx - a.x);
-        a.x += Math.cos(ang) * a.spd * dt;
-        a.y += Math.sin(ang) * a.spd * dt;
+        moveToward(a, a.tx, a.ty, dt, { spd: a.spd });
       }
     });
   }
@@ -865,9 +868,7 @@
       }
 
       if (dist(m.x, m.y, target.x, target.y) > 22) {
-        const ang = Math.atan2(target.y - m.y, target.x - m.x);
-        m.x += Math.cos(ang) * spd * dt;
-        m.y += Math.sin(ang) * spd * dt;
+        moveToward(m, target.x, target.y, dt, { spd, flying: !!m.flying });
       } else if (m.atkCd <= 0) {
         m.atkCd = 1.25;
         const hitDmg = m.dmg * (inLight ? 0.8 : 1.0);
@@ -900,11 +901,117 @@
     }
   }
 
-  function moveToward(v, tx, ty, dt) {
-    const ang = Math.atan2(ty - v.y, tx - v.x);
-    const utilSpd = v.equip.util && D.ITEMS[v.equip.util]?.speed ? D.ITEMS[v.equip.util].speed : 0;
-    const spd = (30 + v.agi * 1.5) * getRoadSpeedMult(v.x, v.y) * (1 + utilSpd);
-    v.x += Math.cos(ang) * spd * dt; v.y += Math.sin(ang) * spd * dt;
+  // =========================================================
+  // 4B. ROAD-WEIGHTED A* PATHFINDING (NO WATER/CLIFF/BUILDING CLIPPING)
+  // =========================================================
+  function isUnlockedBridge(tx, ty) {
+    return state.map.bridges.some(br =>
+      state.unlockedZones[br.zoneId] && tx >= br.x && tx < br.x + 2 && ty >= br.y && ty < br.y + 2
+    );
+  }
+
+  function isTileWalkable(tx, ty, goalBldId = null, isFlying = false) {
+    if (tx < 1 || ty < 1 || tx >= MAP_W - 1 || ty >= MAP_H - 1) return false;
+    if (isFlying) return true;
+    const zone = state.map.zoneGrid[ty][tx];
+    if (zone && !state.unlockedZones[zone]) return false;
+
+    const onBridge = isUnlockedBridge(tx, ty);
+    if (!onBridge) {
+      const t = state.map.grid[ty][tx];
+      if (t === 'ocean' || t === 'water' || t === 'cliff' || t === 'mountain') return false;
+    }
+
+    // Cannot walk through buildings (except Roads & the destination building itself)
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (!b.built || b.type === 'road' || b.id === goalBldId) continue;
+      const [bw, bh] = getSize(b.type);
+      if (tx >= b.x && tx < b.x + bw && ty >= b.y && ty < b.y + bh) return false;
+    }
+    return true;
+  }
+
+  function tileStepCost(tx, ty) {
+    const rd = state.buildings.find(b => b.built && b.type === 'road' && b.x === tx && b.y === ty);
+    if (!rd) return 1.0;
+    const bonus = [0, 0.15, 0.30, 0.45, 0.65, 0.85][rd.lv] || 0.85;
+    return 1.0 / (1 + bonus); // Lower cost on Roads -> AI prefers Roads!
+  }
+
+  function findPath(sx, sy, gx, gy, goalBldId = null, isFlying = false) {
+    const stx = Math.floor(sx / TILE), sty = Math.floor(sy / TILE);
+    const gtx = Math.floor(gx / TILE), gty = Math.floor(gy / TILE);
+    if (stx === gtx && sty === gty) return [{ x: gx, y: gy }];
+
+    const key = (x, y) => y * MAP_W + x;
+    const open = [{ x: stx, y: sty, g: 0, f: Math.abs(gtx - stx) + Math.abs(gty - sty) }];
+    const cameFrom = new Map();
+    const gScore = new Map([[key(stx, sty), 0]]);
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    let steps = 0, bestNode = open[0], bestH = bestNode.f;
+
+    while (open.length > 0 && steps < 420) {
+      steps++;
+      let bestIdx = 0;
+      for (let i = 1; i < open.length; i++) if (open[i].f < open[bestIdx].f) bestIdx = i;
+      const cur = open.splice(bestIdx, 1)[0];
+      const hCur = Math.abs(gtx - cur.x) + Math.abs(gty - cur.y);
+      if (hCur < bestH) { bestH = hCur; bestNode = cur; }
+
+      if (cur.x === gtx && cur.y === gty) { bestNode = cur; break; }
+
+      for (const [dx, dy] of dirs) {
+        const nx = cur.x + dx, ny = cur.y + dy;
+        if (!(nx === gtx && ny === gty) && !isTileWalkable(nx, ny, goalBldId, isFlying)) continue;
+        const nk = key(nx, ny);
+        const ng = cur.g + tileStepCost(nx, ny);
+        if (ng < (gScore.get(nk) ?? Infinity)) {
+          gScore.set(nk, ng);
+          cameFrom.set(nk, cur);
+          const h = Math.abs(gtx - nx) + Math.abs(gty - ny);
+          open.push({ x: nx, y: ny, g: ng, f: ng + h });
+        }
+      }
+    }
+
+    const path = [];
+    let c = bestNode;
+    while (c && !(c.x === stx && c.y === sty)) {
+      path.push({ x: (c.x + 0.5) * TILE, y: (c.y + 0.5) * TILE });
+      c = cameFrom.get(key(c.x, c.y));
+    }
+    path.reverse();
+    return path.length ? path : [{ x: gx, y: gy }];
+  }
+
+  function moveToward(v, tx, ty, dt, opts = {}) {
+    const isFlying = !!opts.flying;
+    const gtx = Math.floor(tx / TILE), gty = Math.floor(ty / TILE);
+    if (!v._path || !v._path.length || v._pGoal !== `${gtx},${gty}` || (v._pAge = (v._pAge || 0) + dt) > 1.8) {
+      v._path = findPath(v.x, v.y, tx, ty, opts.goalBldId || null, isFlying);
+      v._pGoal = `${gtx},${gty}`;
+      v._pAge = 0;
+    }
+    const wp = v._path[0];
+    if (!wp) return;
+    const d = dist(v.x, v.y, wp.x, wp.y);
+    const utilSpd = v.equip?.util && D.ITEMS[v.equip.util]?.speed ? D.ITEMS[v.equip.util].speed : 0;
+    const baseSpd = opts.spd || (30 + (v.agi || 0) * 1.5);
+    const spd = baseSpd * (isFlying ? 1 : getRoadSpeedMult(v.x, v.y)) * (1 + utilSpd);
+    if (d <= spd * dt + 3) {
+      v.x = wp.x; v.y = wp.y;
+      v._path.shift();
+    } else {
+      const ang = Math.atan2(wp.y - v.y, wp.x - v.x);
+      const nx = v.x + Math.cos(ang) * spd * dt;
+      const ny = v.y + Math.sin(ang) * spd * dt;
+      if (isFlying || isTileWalkable(Math.floor(nx / TILE), Math.floor(ny / TILE), opts.goalBldId || null, false)) {
+        v.x = nx; v.y = ny;
+      } else {
+        v._path = null; // Re-path around obstacle
+      }
+    }
   }
   function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
   function nearestEntity(src, list) {
