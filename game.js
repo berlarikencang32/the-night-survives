@@ -1,0 +1,1189 @@
+// =========================================================
+// THE NIGHT SURVIVES — STAGE 2 CORE ENGINE & UI
+// =========================================================
+(() => {
+  const D = window.TNS_DATA;
+  const TILE = D.TILE, MAP_W = D.MAP_W, MAP_H = D.MAP_H;
+
+  let state = null;
+  let selectedDifficulty = 'normal';
+  let ghost = null; // { type, tx, ty, valid, relocateId? }
+  let questMinimized = false;
+
+  const cam = { x: MAP_W * TILE / 2, y: MAP_H * TILE * 0.65, zoom: 0.95, minZ: 0.42, maxZ: 2.0 };
+  let isDragging = false, dragStart = { x: 0, y: 0 }, camStart = { x: 0, y: 0 }, movedDist = 0, pinchDist = 0;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  function resize() {
+    canvas.width = window.innerWidth * devicePixelRatio;
+    canvas.height = window.innerHeight * devicePixelRatio;
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // =========================================================
+  // 1. SEMI-PROCEDURAL 56x38 MAP + 3 LOCKED ZONES
+  // =========================================================
+  function generateMap() {
+    const grid = [], zoneGrid = [];
+    for (let y = 0; y < MAP_H; y++) {
+      const row = [], zRow = [];
+      for (let x = 0; x < MAP_W; x++) {
+        let t = 'land', z = null;
+        if (y <= 3) t = 'mountain';
+        else if (y <= 9) { t = 'land'; z = 'north_cliff'; } // Zone B: High Plateau
+        else if (y === 10) t = 'cliff'; // Cliff barrier separating North Plateau
+        else if (y <= 15) t = 'forest';
+        else if (y <= 30) t = 'land';
+        else if (y <= 33) t = 'beach';
+        else t = 'ocean';
+
+        // Zone C: Ancient Peninsula in SE ocean
+        if (x >= 44 && x <= 53 && y >= 31 && y <= 35) {
+          t = (y === 35 || x === 53) ? 'beach' : 'land';
+          z = 'south_peninsula';
+        }
+        if (x === 43 && y >= 31 && y <= 35) t = 'ocean'; // Sea channel
+
+        row.push(t);
+        zRow.push(z);
+      }
+      grid.push(row);
+      zoneGrid.push(zRow);
+    }
+
+    // Randomized River separating East Bank (Zone A: river_east)
+    let rx = 36 + Math.floor(Math.random() * 5);
+    for (let y = 10; y <= 34; y++) {
+      grid[y][rx] = 'water';
+      grid[y][rx + 1] = 'water';
+      for (let x = rx + 2; x < MAP_W; x++) {
+        if (y >= 11 && y <= 30 && !zoneGrid[y][x]) zoneGrid[y][x] = 'river_east';
+      }
+      if (Math.random() < 0.25) rx = Math.max(33, Math.min(41, rx + (Math.random() < 0.5 ? -1 : 1)));
+    }
+
+    // Randomized Lake on West side
+    const lx = 7 + Math.floor(Math.random() * 8);
+    const ly = 20 + Math.floor(Math.random() * 6);
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) <= 3 && grid[ly + dy]?.[lx + dx] === 'land') {
+          grid[ly + dy][lx + dx] = 'water';
+        }
+      }
+    }
+
+    // 3 Bridges to unlock the 3 Zones
+    const bridges = [
+      { zoneId: 'river_east', x: rx, y: 22 },
+      { zoneId: 'north_cliff', x: 24, y: 10 },
+      { zoneId: 'south_peninsula', x: 43, y: 32 }
+    ];
+
+    // Randomized Mine Nodes (2 in main land, 2 in East Bank, 2 in North Cliff)
+    const placeMine = (x1, x2, y1, y2) => {
+      for (let tries = 0; tries < 60; tries++) {
+        const mx = x1 + Math.floor(Math.random() * (x2 - x1));
+        const my = y1 + Math.floor(Math.random() * (y2 - y1));
+        if (grid[my]?.[mx] === 'land' || grid[my]?.[mx] === 'forest') { grid[my][mx] = 'mine'; return; }
+      }
+    };
+    placeMine(6, 30, 14, 22);
+    placeMine(12, 32, 16, 24);
+    placeMine(42, 52, 15, 27);
+    placeMine(10, 40, 5, 9);
+    placeMine(10, 40, 5, 9);
+
+    // Forest Props
+    const props = [];
+    for (let y = 11; y <= 17; y++) {
+      for (let x = 2; x < MAP_W - 2; x++) {
+        if (grid[y][x] === 'forest') {
+          const r = Math.random();
+          if (r < 0.44) props.push({ x, y, kind: 'tree', amt: 100 });
+          else if (r < 0.54) props.push({ x, y, kind: 'herb', amt: 100 });
+          else if (r < 0.62) props.push({ x, y, kind: 'poison', amt: 100 });
+        }
+      }
+    }
+    return { grid, zoneGrid, bridges, props };
+  }
+
+  function createNewGame(diffId, slotNum) {
+    const map = generateMap();
+    const startX = 22, startY = 29; // Near shore/land edge!
+    const inv = {};
+    Object.keys(D.RESOURCES).forEach(k => inv[k] = 0);
+    // Start from ZERO buildings, empty-handed, just a few twigs & berries
+    inv.wood = 4; inv.food = 8;
+
+    const villagers = [
+      makeVillager(1, 'Bima', 'M', startX - 1, startY, { str: 5, agi: 3, int: 2 }),
+      makeVillager(2, 'Raka', 'M', startX + 1, startY, { str: 4, agi: 5, int: 2 }),
+      makeVillager(3, 'Sari', 'F', startX - 1, startY + 1, { str: 2, agi: 4, int: 5 }),
+      makeVillager(4, 'Laras', 'F', startX + 1, startY + 1, { str: 3, agi: 4, int: 4 })
+    ];
+
+    state = {
+      slot: slotNum, difficulty: diffId, day: 1, timeInDay: 0, speed: 1,
+      coins: 0, inv, eqStock: {}, map,
+      unlockedZones: { river_east: false, north_cliff: false, south_peninsula: false },
+      buildings: [], // Start from 0 — must build Bonfire first!
+      villagers, animals: [], carcasses: [], monsters: [], projectiles: [],
+      nextId: 10, callToArms: false, bossDefeated100: false, nightSpawned: false,
+      savedAt: new Date().toLocaleString('id-ID'), gameOver: false
+    };
+    spawnDayAnimals();
+
+    cam.x = (startX + 0.5) * TILE;
+    cam.y = (startY - 1) * TILE;
+    cam.zoom = 0.95;
+
+    saveToSlot(slotNum, true);
+    startPlayUI();
+    showToast('Hari 1 dimulai! Klik tombol 🪵 di kanan untuk pungut ranting, lalu bangun Api Ungun!');
+  }
+
+  function makeVillager(id, name, gender, tx, ty, stats) {
+    return {
+      id, name, gender,
+      x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE,
+      hp: 100, maxHp: 100, energy: 100, hunger: 100,
+      lv: 1, xp: 0, statPts: 0, str: stats.str, agi: stats.agi, int: stats.int,
+      jobBuildingId: null, equip: { main: null, armor: null, util: null },
+      state: 'idle', forceDefend: false, poisoned: 0,
+      targetX: (tx + 0.5) * TILE, targetY: (ty + 0.5) * TILE,
+      workTimer: 0, atkCd: 0, dead: false
+    };
+  }
+
+  // =========================================================
+  // 2. SAVE / LOAD (5 SLOTS)
+  // =========================================================
+  function slotKey(n) { return `tns2_save_slot_${n}`; }
+  function getSlotMeta(n) {
+    try {
+      const raw = localStorage.getItem(slotKey(n));
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      return { day: d.day, difficulty: d.difficulty, pop: d.villagers.filter(v => !v.dead).length, savedAt: d.savedAt };
+    } catch { return null; }
+  }
+  function saveToSlot(n, silent = false) {
+    if (!state) return;
+    state.slot = n;
+    state.savedAt = new Date().toLocaleString('id-ID');
+    try {
+      localStorage.setItem(slotKey(n), JSON.stringify(state));
+      if (!silent) showToast(`Tersimpan di Slot ${n} (Hari ${state.day})`);
+    } catch { showToast('Gagal menyimpan.'); }
+  }
+  function loadFromSlot(n) {
+    try {
+      const raw = localStorage.getItem(slotKey(n));
+      if (!raw) return;
+      state = JSON.parse(raw);
+      const bf = state.buildings.find(b => b.type === 'bonfire');
+      if (bf) { cam.x = (bf.x + 0.5) * TILE; cam.y = (bf.y + 0.5) * TILE; }
+      startPlayUI();
+      showToast(`Memuat Slot ${n} — Hari ${state.day}`);
+    } catch { showToast('Data save rusak.'); }
+  }
+
+  // =========================================================
+  // 3. HELPERS (PREREQS, STORAGE, COSTS, TERRAIN)
+  // =========================================================
+  function hasBuilt(type) { return state.buildings.some(b => b.built && b.type === type); }
+  function isBuildingUnlocked(type) {
+    const reqs = D.BUILDINGS[type].req || [];
+    return reqs.every(r => hasBuilt(r));
+  }
+  function getStorageCap() {
+    let cap = 35; // Bare hands
+    state.buildings.forEach(b => {
+      if (!b.built) return;
+      if (b.type === 'tent') cap += 40 + b.lv * 25;
+      if (b.type === 'woodcutter') cap += b.lv * 25;
+      if (b.type === 'warehouse') cap += b.lv * 150;
+    });
+    return cap;
+  }
+  function getStorageUsed() { return Object.values(state.inv).reduce((a, b) => a + Math.floor(b), 0); }
+  function addResource(k, amt) {
+    if (amt <= 0) return;
+    const space = Math.max(0, getStorageCap() - getStorageUsed());
+    const add = Math.min(space, amt);
+    if (add > 0) state.inv[k] = (state.inv[k] || 0) + add;
+  }
+  function getPopCap() {
+    let cap = 4;
+    state.buildings.forEach(b => { if (b.built && b.type === 'hut') cap += b.lv * 2; });
+    return cap;
+  }
+  function getCostForLevel(type, targetLv) {
+    const def = D.BUILDINGS[type];
+    const mult = Math.pow(1.45, targetLv - 1);
+    const out = {};
+    for (const [k, v] of Object.entries(def.baseCost)) out[k] = Math.ceil(v * mult);
+    if (targetLv >= 3 && !out.plank && type !== 'sawmill' && type !== 'road' && type !== 'tent') out.plank = Math.ceil(4 * (targetLv - 1));
+    if (targetLv >= 4 && (type === 'hut' || type === 'wall' || type === 'watchtower' || type === 'warehouse')) out.brick = Math.ceil(5 * (targetLv - 2));
+    if (targetLv >= 5 && !out.iron && type !== 'road') out.iron = Math.ceil(3 * (targetLv - 3));
+    return out;
+  }
+  function canAfford(cost, coinCost = 0) {
+    if (state.coins < coinCost) return false;
+    for (const [k, v] of Object.entries(cost || {})) if ((state.inv[k] || 0) < v) return false;
+    return true;
+  }
+  function payCost(cost, coinCost = 0) {
+    state.coins -= coinCost;
+    for (const [k, v] of Object.entries(cost || {})) state.inv[k] -= v;
+  }
+  function isNearWater(tx, ty) {
+    return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy]) => {
+      const t = state.map.grid[ty + dy]?.[tx + dx];
+      return t === 'water' || t === 'ocean';
+    });
+  }
+  function canPlaceBuilding(type, tx, ty, ignoreId = null) {
+    if (tx < 1 || ty < 1 || tx >= MAP_W - 1 || ty >= MAP_H - 1) return false;
+    const zone = state.map.zoneGrid[ty][tx];
+    if (zone && !state.unlockedZones[zone]) return false; // Locked zone!
+    const def = D.BUILDINGS[type];
+    const tile = state.map.grid[ty][tx];
+    if (state.buildings.some(b => b.id !== ignoreId && b.x === tx && b.y === ty)) return false;
+    if (def.terrain.includes('water_edge')) return (tile === 'land' || tile === 'beach') && isNearWater(tx, ty);
+    return def.terrain.includes(tile);
+  }
+  function getRoadSpeedMult(x, y) {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    const rd = state.buildings.find(b => b.built && b.type === 'road' && b.x === tx && b.y === ty);
+    return rd ? 1 + ([0, 0.15, 0.30, 0.45, 0.65, 0.85][rd.lv] || 0.85) : 1;
+  }
+
+  // =========================================================
+  // 4. SIMULATION LOOP (DAY/NIGHT, ANIMALS, CARCASSES, AI)
+  // =========================================================
+  function isNight() { return state.timeInDay >= D.DAY_SECONDS * D.DAY_RATIO; }
+
+  function spawnDayAnimals() {
+    if (state.animals.length >= 6) return;
+    for (let i = 0; i < 4; i++) {
+      const tx = 5 + Math.floor(Math.random() * 26);
+      const ty = 16 + Math.floor(Math.random() * 12);
+      if (state.map.grid[ty][tx] === 'land') {
+        const isDeer = Math.random() < 0.45;
+        state.animals.push({
+          id: state.nextId++, kind: isDeer ? 'deer' : 'rabbit',
+          x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE,
+          hp: isDeer ? 45 : 20, spd: isDeer ? 32 : 38,
+          tx: (tx + 0.5) * TILE, ty: (ty + 0.5) * TILE,
+          drops: isDeer ? { raw_meat: 5, leather_raw: 3, bone: 2 } : { raw_meat: 2, leather_raw: 1 }
+        });
+      }
+    }
+  }
+
+  function update(dt) {
+    if (!state || state.speed === 0 || state.gameOver) return;
+    const simDt = dt * state.speed;
+    const prevNight = isNight();
+    state.timeInDay += simDt;
+
+    if (state.timeInDay >= D.DAY_SECONDS) {
+      state.timeInDay -= D.DAY_SECONDS;
+      state.day += 1;
+      state.nightSpawned = false;
+      onNewDay();
+    }
+    if (!prevNight && isNight() && !state.nightSpawned) {
+      state.nightSpawned = true;
+      spawnNightWave();
+    }
+    if (!isNight() && state.monsters.length > 0) {
+      state.monsters.forEach(m => { m.hp -= 40 * simDt; });
+      state.monsters = state.monsters.filter(m => m.hp > 0);
+    }
+
+    updateAnimals(simDt);
+    updateVillagers(simDt);
+    updateMonsters(simDt);
+    updateProjectiles(simDt);
+    updateHUD();
+    updateQuestBox();
+  }
+
+  function onNewDay() {
+    state.map.props.forEach(p => { p.amt = Math.min(100, p.amt + 50); });
+    spawnDayAnimals();
+    const alive = state.villagers.filter(v => !v.dead).length;
+    if (alive < getPopCap() && state.inv.food >= 5 && Math.random() < 0.65) {
+      const gender = Math.random() < 0.5 ? 'M' : 'F';
+      const pool = gender === 'M' ? D.MALE_NAMES : D.FEMALE_NAMES;
+      const name = pool[Math.floor(Math.random() * pool.length)];
+      const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 22, y: 28 };
+      state.villagers.push(makeVillager(state.nextId++, name, gender, bf.x, bf.y + 1, {
+        str: 2 + Math.floor(Math.random() * 4), agi: 2 + Math.floor(Math.random() * 4), int: 2 + Math.floor(Math.random() * 4)
+      }));
+      showToast(`🎉 Penyintas baru bergabung: ${name}!`);
+    }
+    saveToSlot(state.slot, true);
+    showToast(`☀️ Hari ${state.day} dimulai! (Auto-Saved)`);
+  }
+
+  function spawnNightWave() {
+    const diff = D.DIFFICULTIES[state.difficulty];
+    const d = state.day;
+    const trend = Math.min(100, d) / 10;
+    const gacha = [0.78, 0.9, 1.0, 1.15, 1.28][Math.floor(Math.random() * 5)];
+    const power = (1 + trend * 0.85) * gacha * diff.monsterMult;
+
+    const pool = D.MONSTERS.filter(m => m.minDay <= d);
+    const count = Math.min(28, Math.max(2, Math.round(1.5 + power * 1.3)));
+    for (let i = 0; i < count; i++) {
+      const k = pool[Math.floor(Math.random() * pool.length)];
+      const hp = Math.round(k.hp * (0.7 + power * 0.35));
+      state.monsters.push({
+        id: state.nextId++, name: k.name, isBoss: false,
+        x: (4 + Math.floor(Math.random() * 30)) * TILE, y: (11 + Math.floor(Math.random() * 3)) * TILE,
+        hp, maxHp: hp, dmg: Math.round(k.dmg * (0.75 + power * 0.2)),
+        spd: k.spd, col: k.col, r: k.r, poison: k.poison, drops: k.drops, atkCd: 0
+      });
+    }
+    if (D.BOSSES[d]) {
+      const b = D.BOSSES[d];
+      const bhp = Math.round(b.hp * diff.monsterMult);
+      state.monsters.push({
+        id: state.nextId++, name: b.name, isBoss: true, isLastBoss: !!b.isLast,
+        x: 22 * TILE, y: 12 * TILE, hp: bhp, maxHp: bhp,
+        dmg: Math.round(b.dmg * diff.monsterMult), spd: b.spd, col: b.col, r: b.r,
+        coins: b.coins, drops: b.drops, atkCd: 0
+      });
+      showToast(`⚠️ MALAM BOSS HARI ${d}: ${b.name} MUNCUL!`);
+    } else {
+      showToast(`🌙 Malam tiba! ${count} hewan mutan muncul dari kegelapan hutan!`);
+    }
+  }
+
+  function updateAnimals(dt) {
+    if (isNight()) return;
+    state.animals.forEach(a => {
+      if (dist(a.x, a.y, a.tx, a.ty) < 10 || Math.random() < 0.01) {
+        a.tx = a.x + (Math.random() - 0.5) * TILE * 5;
+        a.ty = Math.max(16 * TILE, Math.min(29 * TILE, a.y + (Math.random() - 0.5) * TILE * 4));
+      } else {
+        const ang = Math.atan2(a.ty - a.y, a.tx - a.x);
+        a.x += Math.cos(ang) * a.spd * dt;
+        a.y += Math.sin(ang) * a.spd * dt;
+      }
+    });
+  }
+
+  function updateVillagers(dt) {
+    const diff = D.DIFFICULTIES[state.difficulty];
+    const night = isNight();
+    const bf = state.buildings.find(b => b.type === 'bonfire');
+    const unbuilt = state.buildings.filter(b => !b.built);
+    const diners = state.buildings.filter(b => b.built && (b.type === 'cookhouse' || b.type === 'tent'));
+    const homes = state.buildings.filter(b => b.built && (b.type === 'hut' || b.type === 'tent'));
+    const clinics = state.buildings.filter(b => b.built && b.type === 'infirmary');
+
+    state.villagers.forEach(v => {
+      if (v.dead) return;
+      if (v.atkCd > 0) v.atkCd -= dt;
+      if (v.poisoned > 0) { v.poisoned -= dt; v.hp = Math.max(1, v.hp - 3 * dt); }
+
+      const arm = v.equip.armor ? D.ITEMS[v.equip.armor] : null;
+      v.maxHp = 100 + (v.str * 5) + (arm ? arm.hp : 0);
+      v.hunger = Math.max(0, v.hunger - 0.5 * diff.hungerMult * dt);
+      if (v.hunger <= 0) v.hp = Math.max(1, v.hp - 1.4 * dt);
+
+      const jobB = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId && b.built) : null;
+      const isGuard = jobB && jobB.type === 'watchtower';
+      const mustDefend = isGuard || v.forceDefend || state.callToArms;
+
+      // Clinic healing if poisoned or low HP
+      if ((v.poisoned > 0 || v.hp < v.maxHp * 0.45) && clinics.length > 0 && !mustDefend) {
+        const cl = nearestBuilding(v, clinics);
+        if (dist(v.x, v.y, (cl.x + 0.5) * TILE, (cl.y + 0.5) * TILE) > 26) {
+          moveToward(v, (cl.x + 0.5) * TILE, (cl.y + 0.5) * TILE, dt);
+        } else {
+          v.poisoned = 0;
+          v.hp = Math.min(v.maxHp, v.hp + (16 + cl.lv * 6) * dt);
+        }
+        return;
+      }
+
+      // Auto-Rest when out of energy (even daytime)
+      if (v.state === 'rest' && !mustDefend) {
+        const home = nearestBuilding(v, homes) || bf;
+        if (home && dist(v.x, v.y, (home.x + 0.5) * TILE, (home.y + 0.5) * TILE) > 26) {
+          moveToward(v, (home.x + 0.5) * TILE, (home.y + 0.5) * TILE, dt);
+        } else {
+          const rec = home && home.type === 'hut' ? (8 + home.lv * 5) : 6;
+          v.energy = Math.min(100, v.energy + rec * dt);
+          v.hp = Math.min(v.maxHp, v.hp + rec * 0.6 * dt);
+          if (v.energy >= 90 && !night) v.state = 'idle';
+        }
+        return;
+      }
+      if (v.energy <= 8 && !mustDefend) { v.state = 'rest'; return; }
+
+      // Combat at Night
+      if (night && state.monsters.length > 0 && mustDefend) {
+        v.state = 'fight';
+        const wep = v.equip.main && D.ITEMS[v.equip.main]?.kind === 'weapon' ? D.ITEMS[v.equip.main] : null;
+        const range = isGuard ? Math.max(140, wep?.range || 125) : (wep?.range || 34);
+        const dmg = (wep ? wep.dmg : 6) + v.str * 1.8;
+        const target = nearestEntity(v, state.monsters);
+        if (target) {
+          const d = dist(v.x, v.y, target.x, target.y);
+          if (isGuard && jobB) {
+            const tx = (jobB.x + 0.5) * TILE, ty = (jobB.y + 0.5) * TILE;
+            if (dist(v.x, v.y, tx, ty) > 20) moveToward(v, tx, ty, dt);
+          } else if (d > range) moveToward(v, target.x, target.y, dt);
+          if (d <= range + 14 && v.atkCd <= 0) {
+            v.atkCd = Math.max(0.45, 1.15 - v.agi * 0.04);
+            v.energy = Math.max(0, v.energy - 1.2);
+            if (range > 70) state.projectiles.push({ x: v.x, y: v.y, tx: target.x, ty: target.y, dmg, col: wep?.poison ? '#a855f7' : '#fbbf24' });
+            else damageMonster(target, dmg, v);
+          }
+        }
+        return;
+      }
+      if (night && !mustDefend) { v.state = 'rest'; return; }
+
+      // Eat at Cookhouse / Tent
+      if (v.hunger < 45 && (state.inv.food >= 1 || state.inv.raw_fish >= 1 || state.inv.raw_meat >= 1)) {
+        v.state = 'eat';
+        const diner = nearestBuilding(v, diners) || bf;
+        if (diner && dist(v.x, v.y, (diner.x + 0.5) * TILE, (diner.y + 0.5) * TILE) > 26) {
+          moveToward(v, (diner.x + 0.5) * TILE, (diner.y + 0.5) * TILE, dt);
+        } else {
+          if (state.inv.food >= 1) { state.inv.food -= 1; v.hunger = Math.min(100, v.hunger + 65); }
+          else if (state.inv.raw_fish >= 1) { state.inv.raw_fish -= 1; v.hunger = Math.min(100, v.hunger + 28); }
+          else if (state.inv.raw_meat >= 1) { state.inv.raw_meat -= 1; v.hunger = Math.min(100, v.hunger + 28); }
+          v.state = 'idle';
+        }
+        return;
+      }
+
+      // Idle villagers auto-build!
+      if (!jobB && unbuilt.length > 0) {
+        v.state = 'build';
+        const tb = nearestBuilding(v, unbuilt);
+        const bx = (tb.x + 0.5) * TILE, by = (tb.y + 0.5) * TILE;
+        if (dist(v.x, v.y, bx, by) > 28) moveToward(v, bx, by, dt);
+        else {
+          const toolB = v.equip.main && D.ITEMS[v.equip.main]?.job === 'builder' ? (1 + D.ITEMS[v.equip.main].bonus) : 0.75; // Bare hands slower!
+          tb.buildProg += (0.14 + v.str * 0.015) * toolB * dt;
+          v.energy = Math.max(0, v.energy - 2 * dt);
+          gainXp(v, 3 * dt);
+          if (tb.buildProg >= 1) {
+            tb.buildProg = 1; tb.built = true;
+            showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
+          }
+        }
+        return;
+      }
+
+      // Hunter AI: Harvest Carcasses FIRST, then hunt daytime animals!
+      if (jobB && jobB.type === 'hunter') {
+        v.state = 'work';
+        if (state.carcasses.length > 0) {
+          const c = nearestEntity(v, state.carcasses);
+          if (dist(v.x, v.y, c.x, c.y) > 22) moveToward(v, c.x, c.y, dt);
+          else {
+            Object.entries(c.drops || {}).forEach(([k, val]) => addResource(k, val));
+            state.carcasses = state.carcasses.filter(x => x.id !== c.id);
+            gainXp(v, 10);
+          }
+          return;
+        }
+        if (state.animals.length > 0) {
+          const a = nearestEntity(v, state.animals);
+          if (dist(v.x, v.y, a.x, a.y) > 32) moveToward(v, a.x, a.y, dt);
+          else if (v.atkCd <= 0) {
+            v.atkCd = 0.9;
+            a.hp -= 16 + v.str * 2;
+            if (a.hp <= 0) {
+              state.carcasses.push({ id: state.nextId++, x: a.x, y: a.y, col: '#92400e', drops: a.drops });
+              state.animals = state.animals.filter(x => x.id !== a.id);
+            }
+          }
+          return;
+        }
+      }
+
+      // Standard Job Work
+      if (jobB && !isGuard) {
+        v.state = 'work';
+        const bx = (jobB.x + 0.5) * TILE, by = (jobB.y + 0.5) * TILE;
+        if (dist(v.x, v.y, bx, by) > 28) moveToward(v, bx, by, dt);
+        else {
+          v.workTimer += dt;
+          v.energy = Math.max(0, v.energy - 1.5 * dt);
+          const tool = v.equip.main && D.ITEMS[v.equip.main]?.job === jobB.type ? D.ITEMS[v.equip.main] : null;
+          const bareMult = tool ? (1 + tool.bonus) : 0.7; // Bare hands slower until Workshop tools crafted!
+          const cart = v.equip.util && D.ITEMS[v.equip.util]?.carry ? D.ITEMS[v.equip.util].carry : 1;
+          const cycle = Math.max(2.0, (5.5 - jobB.lv * 0.4 - v.int * 0.1) / bareMult);
+          if (v.workTimer >= cycle) {
+            v.workTimer = 0;
+            produceFromBuilding(jobB, cart);
+            gainXp(v, jobB.type === 'barracks' ? 18 : 8);
+          }
+        }
+        return;
+      }
+
+      // Wander near camp
+      v.state = 'idle';
+      if (dist(v.x, v.y, v.targetX, v.targetY) < 12 || Math.random() < 0.01) {
+        const cx = bf ? (bf.x + 0.5) * TILE : 22 * TILE;
+        const cy = bf ? (bf.y + 0.5) * TILE : 29 * TILE;
+        v.targetX = cx + (Math.random() - 0.5) * TILE * 5;
+        v.targetY = cy + (Math.random() - 0.5) * TILE * 4;
+      } else moveToward(v, v.targetX, v.targetY, dt * 0.55);
+    });
+  }
+
+  function produceFromBuilding(b, carryMult) {
+    const nearWell = state.buildings.some(w => w.built && w.type === 'well' && dist(w.x, w.y, b.x, b.y) <= 5);
+    const wellMult = (nearWell && (b.type === 'farm' || b.type === 'ranch')) ? 1.25 : 1;
+    const amt = Math.max(1, Math.round((1 + b.lv * 0.55) * carryMult * wellMult));
+    switch (b.type) {
+      case 'woodcutter': addResource('wood', amt * 2); break;
+      case 'sawmill': if (state.inv.wood >= 2) { state.inv.wood -= 2; addResource('plank', amt); } break;
+      case 'mine':
+        addResource('stone', amt * 2);
+        addResource('clay', amt);
+        if (b.lv >= 3) addResource('iron_ore', amt);
+        if (b.lv >= 5 && Math.random() < 0.45) addResource('meteor', 1);
+        break;
+      case 'brick_kiln': if (state.inv.clay >= 2 && state.inv.wood >= 1) { state.inv.clay -= 2; state.inv.wood -= 1; addResource('brick', amt); } break;
+      case 'smelter':
+        if (state.inv.iron_ore >= 2 && state.inv.wood >= 1) {
+          state.inv.iron_ore -= 2; state.inv.wood -= 1; addResource('iron', amt);
+          if (b.lv >= 4 && state.inv.iron >= 2) { state.inv.iron -= 2; addResource('steel', 1); }
+        }
+        break;
+      case 'fishing_dock': addResource('raw_fish', amt * 2); break;
+      case 'farm': addResource('wheat', amt * 2); break;
+      case 'ranch':
+        addResource('raw_meat', amt); addResource('leather_raw', amt);
+        addResource('wool', amt); addResource('bone', 1);
+        break;
+      case 'tannery': if (state.inv.leather_raw >= 2) { state.inv.leather_raw -= 2; addResource('leather', amt); } break;
+      case 'windmill': if (state.inv.wheat >= 2) { state.inv.wheat -= 2; addResource('flour', amt); } break;
+      case 'weaver': if (state.inv.wool >= 2) { state.inv.wool -= 2; addResource('cloth', amt); } break;
+      case 'cookhouse':
+        if (state.inv.flour >= 1) { state.inv.flour -= 1; addResource('food', 3 + b.lv); }
+        else if (state.inv.raw_meat >= 1) { state.inv.raw_meat -= 1; addResource('food', 2 + b.lv); }
+        else if (state.inv.raw_fish >= 1) { state.inv.raw_fish -= 1; addResource('food', 2 + b.lv); }
+        else if (state.inv.wheat >= 2) { state.inv.wheat -= 2; addResource('food', 2 + b.lv); }
+        break;
+      case 'apothecary':
+        addResource('herb', 1);
+        if (state.inv.herb >= 2) { state.inv.herb -= 2; addResource('medicine', 1); }
+        if (b.lv >= 3 && Math.random() < 0.5) addResource('poison_vial', 1);
+        break;
+      case 'trade_port': state.coins += 5 * b.lv; break;
+    }
+  }
+
+  function gainXp(v, amt) {
+    v.xp += amt;
+    if (v.xp >= v.lv * 40) { v.xp -= v.lv * 40; v.lv += 1; v.statPts += 2; }
+  }
+
+  function damageMonster(m, dmg, attacker) {
+    m.hp -= dmg;
+    if (attacker) gainXp(attacker, 6);
+    if (m.hp <= 0) {
+      // Leave Carcass on the ground for Hunter to harvest!
+      state.carcasses.push({ id: state.nextId++, x: m.x, y: m.y, col: m.col, drops: m.drops || { raw_meat: 2, leather_raw: 1 } });
+      state.coins += m.coins || 5;
+      if (m.isLastBoss && !state.bossDefeated100) {
+        state.bossDefeated100 = true;
+        showToast('🏆 LAST BOSS HARI 100 KALAH! Fitur Pindah Bangunan Langsung (End-Game) TERBUKA!');
+      }
+      state.monsters = state.monsters.filter(x => x.id !== m.id);
+    }
+  }
+
+  function updateMonsters(dt) {
+    const bf = state.buildings.find(b => b.type === 'bonfire');
+    const lightR = bf ? (135 + bf.lv * 26) : 100;
+    state.monsters.forEach(m => {
+      if (m.atkCd > 0) m.atkCd -= dt;
+      const inLight = bf && dist(m.x, m.y, (bf.x + 0.5) * TILE, (bf.y + 0.5) * TILE) < lightR;
+      const spd = m.spd * (inLight ? 0.8 : 1.0);
+      const defenders = state.villagers.filter(v => !v.dead && v.state === 'fight');
+      let target = nearestEntity(m, defenders), isBld = false;
+      if (!target) {
+        const bTargets = state.buildings.filter(b => b.built && b.hp > 0);
+        target = nearestBuilding(m, bTargets); isBld = true;
+      }
+      if (!target) return;
+      const tx = isBld ? (target.x + 0.5) * TILE : target.x;
+      const ty = isBld ? (target.y + 0.5) * TILE : target.y;
+      if (dist(m.x, m.y, tx, ty) > 26) {
+        const ang = Math.atan2(ty - m.y, tx - m.x);
+        m.x += Math.cos(ang) * spd * dt; m.y += Math.sin(ang) * spd * dt;
+      } else if (m.atkCd <= 0) {
+        m.atkCd = 1.25;
+        const hitDmg = m.dmg * (inLight ? 0.8 : 1.0);
+        if (isBld) {
+          target.hp -= hitDmg;
+          if (target.hp <= 0) {
+            if (target.type === 'bonfire') { state.gameOver = true; showToast('💀 Api Ungun padam! Muat Save Slot untuk mencoba lagi.'); }
+            else { state.buildings = state.buildings.filter(b => b.id !== target.id); showToast(`💥 ${D.BUILDINGS[target.type].name} hancur!`); }
+          }
+        } else {
+          target.hp -= hitDmg;
+          if (m.poison) target.poisoned = 5;
+          if (target.hp <= 0) {
+            if (D.DIFFICULTIES[state.difficulty].permadeath) { target.dead = true; showToast(`💀 ${target.name} gugur!`); }
+            else { target.hp = 15; target.energy = 0; target.state = 'rest'; target.forceDefend = false; showToast(`🤕 ${target.name} pingsan!`); }
+          }
+        }
+      }
+    });
+  }
+
+  function updateProjectiles(dt) {
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const p = state.projectiles[i];
+      const ang = Math.atan2(p.ty - p.y, p.tx - p.x);
+      p.x += Math.cos(ang) * 290 * dt; p.y += Math.sin(ang) * 290 * dt;
+      if (dist(p.x, p.y, p.tx, p.ty) < 16) {
+        const hit = state.monsters.find(m => dist(m.x, m.y, p.tx, p.ty) < 28);
+        if (hit) damageMonster(hit, p.dmg, null);
+        state.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  function moveToward(v, tx, ty, dt) {
+    const ang = Math.atan2(ty - v.y, tx - v.x);
+    const utilSpd = v.equip.util && D.ITEMS[v.equip.util]?.speed ? D.ITEMS[v.equip.util].speed : 0;
+    const spd = (56 + v.agi * 3.5) * getRoadSpeedMult(v.x, v.y) * (1 + utilSpd);
+    v.x += Math.cos(ang) * spd * dt; v.y += Math.sin(ang) * spd * dt;
+  }
+  function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
+  function nearestEntity(src, list) {
+    let best = null, bestD = Infinity;
+    list.forEach(e => { const d = dist(src.x, src.y, e.x, e.y); if (d < bestD) { bestD = d; best = e; } });
+    return best;
+  }
+  function nearestBuilding(src, list) {
+    let best = null, bestD = Infinity;
+    list.forEach(b => { const d = dist(src.x, src.y, (b.x + 0.5) * TILE, (b.y + 0.5) * TILE); if (d < bestD) { bestD = d; best = b; } });
+    return best;
+  }
+
+  // =========================================================
+  // 5. INPUT: PAN, ZOOM, GHOST PREVIEW (✅/❌), CLICK BRIDGES
+  // =========================================================
+  function screenToWorld(sx, sy) {
+    return { x: (sx - window.innerWidth / 2) / cam.zoom + cam.x, y: (sy - window.innerHeight / 2) / cam.zoom + cam.y };
+  }
+  canvas.addEventListener('pointerdown', e => {
+    isDragging = true; movedDist = 0;
+    dragStart = { x: e.clientX, y: e.clientY }; camStart = { x: cam.x, y: cam.y };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+    movedDist = Math.hypot(dx, dy);
+    cam.x = camStart.x - dx / cam.zoom; cam.y = camStart.y - dy / cam.zoom;
+  });
+  window.addEventListener('pointerup', e => {
+    if (!isDragging) return;
+    isDragging = false;
+    if (movedDist < 8 && state) handleMapClick(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.zoom = Math.max(cam.minZ, Math.min(cam.maxZ, cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+  }, { passive: false });
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  }, { passive: true });
+  canvas.addEventListener('touchmove', e => {
+    if (e.touches.length === 2) {
+      const nd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinchDist > 0) cam.zoom = Math.max(cam.minZ, Math.min(cam.maxZ, cam.zoom * (nd / pinchDist)));
+      pinchDist = nd;
+    }
+  }, { passive: true });
+
+  function startGhost(type, relocateId = null) {
+    const tx = Math.floor(cam.x / TILE), ty = Math.floor(cam.y / TILE);
+    ghost = { type, tx, ty, relocateId, valid: canPlaceBuilding(type, tx, ty, relocateId) };
+    updatePlaceBar();
+  }
+  function updatePlaceBar() {
+    const bar = document.getElementById('placeBar');
+    if (!ghost) { bar.style.display = 'none'; return; }
+    bar.style.display = 'flex';
+    document.getElementById('placeInfo').textContent = `${D.BUILDINGS[ghost.type].ico} ${D.BUILDINGS[ghost.type].name} — ${ghost.valid ? 'Lokasi Valid ✅' : 'Lokasi Tidak Cocok ❌'}`;
+    document.getElementById('confirmPlaceBtn').disabled = !ghost.valid;
+  }
+  document.getElementById('confirmPlaceBtn').onclick = () => {
+    if (!ghost || !ghost.valid) return;
+    if (ghost.relocateId) {
+      const b = state.buildings.find(x => x.id === ghost.relocateId);
+      if (b) { b.x = ghost.tx; b.y = ghost.ty; showToast('Bangunan berhasil dipindahkan!'); }
+      ghost = null; updatePlaceBar(); return;
+    }
+    const def = D.BUILDINGS[ghost.type];
+    const cost = getCostForLevel(ghost.type, 1);
+    const coinCost = def.coinCost || 0;
+    if (!canAfford(cost, coinCost)) { showToast('Material atau Koin tidak cukup!'); return; }
+    payCost(cost, coinCost);
+    state.buildings.push({
+      id: state.nextId++, type: ghost.type, x: ghost.tx, y: ghost.ty, lv: 1,
+      hp: 120, maxHp: 120,
+      built: ghost.type === 'road' || def.isDecor,
+      buildProg: (ghost.type === 'road' || def.isDecor) ? 1 : 0,
+      spent: { ...cost }
+    });
+    showToast(`Mulai membangun ${def.name}! Warga bebas akan membantu.`);
+    ghost = null; updatePlaceBar();
+  };
+  document.getElementById('cancelPlaceBtn').onclick = () => { ghost = null; updatePlaceBar(); };
+
+  function handleMapClick(sx, sy) {
+    const w = screenToWorld(sx, sy);
+    const tx = Math.floor(w.x / TILE), ty = Math.floor(w.y / TILE);
+
+    // Move Ghost Preview!
+    if (ghost) {
+      ghost.tx = tx; ghost.ty = ty;
+      ghost.valid = canPlaceBuilding(ghost.type, tx, ty, ghost.relocateId);
+      updatePlaceBar();
+      return;
+    }
+
+    // Click Bridge to unlock Locked Zone!
+    const br = state.map.bridges.find(b => b.x === tx && b.y === ty && !state.unlockedZones[b.zoneId]);
+    if (br) { openZoneModal(br.zoneId); return; }
+
+    // Click Villager
+    const clickedV = state.villagers.find(v => !v.dead && dist(w.x, w.y, v.x, v.y) < 18);
+    if (clickedV) { openVillagerModal(clickedV.id); return; }
+
+    // Click Building
+    const clickedB = state.buildings.find(b => b.x === tx && b.y === ty);
+    if (clickedB) { openBuildingModal(clickedB.id); return; }
+  }
+
+  // =========================================================
+  // 6. TUTORIAL QUEST TRACKER & MODALS
+  // =========================================================
+  function updateQuestBox() {
+    if (!state) return;
+    let text = '', sub = '';
+    if (!hasBuilt('bonfire')) {
+      text = '1. Bangun Api Ungun (🔥)';
+      sub = `Tekan tombol 🪵 di kanan untuk pungut ranting (${Math.floor(state.inv.wood)}/8 Kayu), lalu klik Bangun.`;
+    } else if (!hasBuilt('tent')) {
+      text = '2. Bangun Tenda Kecil (⛺)';
+      sub = 'Basecamp awal untuk simpan barang, tidur, & makan sementara.';
+    } else if (!hasBuilt('woodcutter')) {
+      text = '3. Bangun Pos Penebang (🪓)';
+      sub = 'Tugaskan 1 warga agar produksi Kayu berjalan otomatis.';
+    } else if (!hasBuilt('hunter')) {
+      text = '4. Bangun Pos Berburu (🏹)';
+      sub = 'Pemburu memburu hewan siang & memanen bangkai monster malam!';
+    } else if (!hasBuilt('cookhouse')) {
+      text = '5. Bangun Tempat Makan (🍲)';
+      sub = 'Tugaskan Koki agar warga bisa makan teratur di sini.';
+    } else if (!hasBuilt('workshop')) {
+      text = '6. Menuju Era Alat (Penggergajian → Tambang → Bengkel)';
+      sub = 'Bangun Bengkel Kerja untuk membuka Palu, Kapak, & Senjata!';
+    } else {
+      text = '🏰 Kembangkan Desa ke Abad Pertengahan!';
+      sub = 'Buka Jembatan zona baru, bangun Tungku Bata, & bertahan hingga Bos Hari 100!';
+    }
+    document.getElementById('questText').textContent = text;
+    document.getElementById('questSub').textContent = sub;
+  }
+
+  function startPlayUI() {
+    document.getElementById('titleScreen').style.display = 'none';
+    document.getElementById('hudTop').style.display = 'flex';
+    document.getElementById('hudBottom').style.display = 'flex';
+    document.getElementById('zoomControls').style.display = 'flex';
+    document.getElementById('questBox').style.display = 'block';
+    updateHUD(); updateQuestBox();
+  }
+
+  function updateHUD() {
+    if (!state) return;
+    document.getElementById('dayBadge').textContent = `${isNight() ? '🌙' : '☀️'} Hari ${state.day}`;
+    const hrs = Math.floor((state.timeInDay / D.DAY_SECONDS) * 24 + 6) % 24;
+    const mins = Math.floor(((state.timeInDay / D.DAY_SECONDS) * 24 * 60) % 60);
+    document.getElementById('clockBadge').textContent = `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
+    document.getElementById('diffBadge').textContent = D.DIFFICULTIES[state.difficulty].name;
+    document.getElementById('popBadge').textContent = `👥 ${state.villagers.filter(v => !v.dead).length}/${getPopCap()}`;
+    document.getElementById('coinBadge').textContent = `🪙 ${state.coins}`;
+    document.getElementById('callArmsBtn').classList.toggle('active', state.callToArms);
+    document.getElementById('bagAlert').style.display = (state.inv.food < 4 || getStorageUsed() >= getStorageCap() * 0.95) ? 'block' : 'none';
+  }
+
+  function openModal(title, html) {
+    document.getElementById('modalTitle').innerHTML = title;
+    document.getElementById('modalBody').innerHTML = html;
+    document.getElementById('modalBackdrop').classList.add('open');
+  }
+  function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
+  document.getElementById('modalClose').onclick = closeModal;
+  document.getElementById('modalBackdrop').onclick = e => { if (e.target.id === 'modalBackdrop') closeModal(); };
+
+  // ZONE UNLOCK MODAL
+  function openZoneModal(zid) {
+    const z = D.ZONES[zid];
+    const costStr = Object.entries(z.cost).map(([k, v]) => `${D.RESOURCES[k].ico} ${v} ${D.RESOURCES[k].name}`).join(', ');
+    const ok = canAfford(z.cost);
+    openModal(`${z.ico} ${z.name}`, `<div class="card">
+      <p class="small">${z.desc}</p>
+      <div class="row" style="margin-top:10px;">
+        <span class="small">Biaya: ${costStr}</span>
+        <button class="btn" ${ok ? '' : 'disabled'} onclick="window._unlockZone('${zid}')">Bangun Jembatan</button>
+      </div>
+    </div>`);
+  }
+  window._unlockZone = (zid) => {
+    const z = D.ZONES[zid];
+    if (!canAfford(z.cost)) return;
+    payCost(z.cost);
+    state.unlockedZones[zid] = true;
+    closeModal();
+    showToast(`🎉 ${z.name} selesai! Wilayah baru telah terbuka!`);
+  };
+
+  // BAG MODAL
+  function openBagModal() {
+    const used = getStorageUsed(), cap = getStorageCap();
+    let html = `<div class="card"><div class="row"><strong>Kapasitas Gudang</strong><span>${used} / ${cap}</span></div>
+      <div class="bar-wrap" style="margin-top:5px;"><div class="bar-fill" style="width:${Math.min(100, used/cap*100)}%;background:${used>=cap?'#ef4444':'#22c55e'};"></div></div>
+      <div class="small" style="margin-top:5px;">🪙 Koin: <strong>${state.coins}</strong> (Tanpa Batas)</div></div>`;
+    Object.entries(D.RESOURCES).forEach(([k, info]) => {
+      const qty = Math.floor(state.inv[k] || 0);
+      if (qty <= 0 && !['wood','stone','food','plank','brick','iron'].includes(k)) return;
+      html += `<div class="card row">
+        <div><strong>${info.ico} ${info.name}</strong> <span class="tag">${qty}</span></div>
+        <div class="row">
+          <input type="number" id="disc_${k}" min="1" max="${Math.max(1, qty)}" value="${Math.min(10, qty || 1)}" />
+          <button class="btn btn-danger" ${qty <= 0 ? 'disabled' : ''} onclick="window._discard('${k}')">Buang</button>
+        </div>
+      </div>`;
+    });
+    openModal('🎒 Tas & Penyimpanan Gudang', html);
+  }
+  window._discard = (k) => {
+    const val = parseInt(document.getElementById('disc_' + k).value, 10) || 0;
+    if (val > 0) { state.inv[k] = Math.max(0, (state.inv[k] || 0) - val); openBagModal(); }
+  };
+
+  // BUILD MODAL (Strict 1-by-1 & A+B=C Progression!)
+  function openBuildModal() {
+    let html = `<div class="grid-2">`;
+    Object.entries(D.BUILDINGS).forEach(([type, def]) => {
+      const unlocked = isBuildingUnlocked(type);
+      const count = state.buildings.filter(b => b.type === type).length;
+      const cost = getCostForLevel(type, 1);
+      const costStr = def.coinCost ? `🪙 ${def.coinCost}` : Object.entries(cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
+      const capStr = def.maxCount >= 9999 ? '∞' : `${count}/${def.maxCount}`;
+      const ok = unlocked && count < def.maxCount && canAfford(cost, def.coinCost || 0);
+      const reqStr = !unlocked ? `🔒 Butuh: ${def.req.map(r => D.BUILDINGS[r].name).join(' + ')}` : '';
+      html += `<div class="card ${unlocked ? '' : 'locked'}">
+        <div class="row"><strong>${def.ico} ${def.name}</strong><span class="small">${capStr} • Lv ${def.maxLv}</span></div>
+        <div class="small" style="margin:4px 0 6px;">${unlocked ? def.desc : reqStr}</div>
+        <div class="row">
+          <span class="small">${costStr}</span>
+          <button class="btn" ${ok ? '' : 'disabled'} onclick="window._pickBuild('${type}')">Pilih</button>
+        </div>
+      </div>`;
+    });
+    html += `</div>`;
+    openModal('🏗️ Bangun Desa (Progresi Bertahap)', html);
+  }
+  window._pickBuild = (type) => { closeModal(); startGhost(type); };
+
+  // BUILDING INSPECT MODAL
+  function openBuildingModal(bid) {
+    const b = state.buildings.find(x => x.id === bid);
+    if (!b) return;
+    const def = D.BUILDINGS[b.type];
+    const diff = D.DIFFICULTIES[state.difficulty];
+    const nextCost = b.lv < def.maxLv ? getCostForLevel(b.type, b.lv + 1) : null;
+    const nextStr = nextCost ? Object.entries(nextCost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ') : 'MAX';
+    let html = `<div class="card">
+      <div class="row"><strong>${def.ico} ${def.name} (Lv ${b.lv}/${def.maxLv})</strong><span class="tag">HP ${Math.ceil(b.hp)}/${b.maxHp}</span></div>
+      <p class="small" style="margin:5px 0;">${def.desc}</p>
+      <div class="row" style="margin-top:8px;">
+        ${nextCost ? `<button class="btn" ${canAfford(nextCost) && b.built ? '' : 'disabled'} onclick="window._upBld(${b.id})">Upgrade (${nextStr})</button>` : `<span class="tag">Level Maksimal</span>`}
+        ${state.bossDefeated100 ? `<button class="btn btn-sec" onclick="window._relocBld(${b.id})">Pindahkan</button>` : ''}
+        ${b.type !== 'bonfire' ? `<button class="btn btn-danger" onclick="window._delBld(${b.id})">Hancurkan (Refund ${Math.round(diff.refund*100)}%)</button>` : ''}
+      </div>
+    </div>`;
+    if (def.workers > 0 && b.built) {
+      const maxW = def.workers + Math.floor((b.lv - 1) / 2);
+      const assigned = state.villagers.filter(v => !v.dead && v.jobBuildingId === b.id);
+      const avail = state.villagers.filter(v => !v.dead && v.jobBuildingId !== b.id);
+      html += `<div class="card"><strong>Pekerja (${assigned.length}/${maxW})</strong>`;
+      assigned.forEach(v => {
+        html += `<div class="row" style="margin-top:5px;"><span>${v.gender==='M'?'👨':'👩'} ${v.name} (Lv ${v.lv})</span>
+          <button class="btn btn-sec" onclick="window._job(${v.id},null,${b.id})">Lepas</button></div>`;
+      });
+      if (assigned.length < maxW && avail.length > 0) {
+        html += `<div class="small" style="margin-top:7px;">Tugaskan Warga:</div>`;
+        avail.forEach(v => {
+          html += `<div class="row" style="margin-top:4px;"><span class="small">${v.gender==='M'?'👨':'👩'} ${v.name} (STR:${v.str} AGI:${v.agi} INT:${v.int})</span>
+            <button class="btn btn-success" onclick="window._job(${v.id},${b.id},${b.id})">Tugaskan</button></div>`;
+        });
+      }
+      html += `</div>`;
+    }
+    openModal(`${def.ico} ${def.name}`, html);
+  }
+  window._upBld = (bid) => {
+    const b = state.buildings.find(x => x.id === bid);
+    const cost = getCostForLevel(b.type, b.lv + 1);
+    if (!canAfford(cost)) return;
+    payCost(cost); b.lv += 1; b.maxHp = 120 + b.lv * 45; b.hp = b.maxHp;
+    for (const [k, v] of Object.entries(cost)) b.spent[k] = (b.spent[k] || 0) + v;
+    showToast(`⬆️ ${D.BUILDINGS[b.type].name} naik ke Level ${b.lv}!`);
+    openBuildingModal(bid);
+  };
+  window._delBld = (bid) => {
+    const b = state.buildings.find(x => x.id === bid);
+    const r = D.DIFFICULTIES[state.difficulty].refund;
+    for (const [k, v] of Object.entries(b.spent || {})) addResource(k, Math.floor(v * r));
+    state.villagers.forEach(v => { if (v.jobBuildingId === bid) v.jobBuildingId = null; });
+    state.buildings = state.buildings.filter(x => x.id !== bid);
+    closeModal(); showToast(`Bangunan dihancurkan (${Math.round(r*100)}% material kembali).`);
+  };
+  window._relocBld = (bid) => {
+    const b = state.buildings.find(x => x.id === bid);
+    closeModal(); if (b) startGhost(b.type, b.id);
+  };
+  window._job = (vid, bid, reopen) => {
+    const v = state.villagers.find(x => x.id === vid);
+    if (v) v.jobBuildingId = bid;
+    openBuildingModal(reopen);
+  };
+
+  // VILLAGERS & CHARACTER SHEET
+  function openVillagersListModal() {
+    let html = '';
+    state.villagers.filter(v => !v.dead).forEach(v => {
+      const jb = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId) : null;
+      html += `<div class="card row" style="cursor:pointer;" onclick="window._openV(${v.id})">
+        <div><strong>${v.gender==='M'?'👨':'👩'} ${v.name}</strong> <span class="tag">Lv ${v.lv}</span>
+          <div class="small">${jb ? D.BUILDINGS[jb.type].ico + ' ' + D.BUILDINGS[jb.type].name : '🔨 Pembangun Bebas'} • ${v.state.toUpperCase()}</div></div>
+        <div class="small">❤️${Math.round(v.hp)} ⚡${Math.round(v.energy)} 🍖${Math.round(v.hunger)}</div>
+      </div>`;
+    });
+    openModal('👥 Daftar Penduduk', html);
+  }
+  window._openV = (vid) => openVillagerModal(vid);
+
+  function openVillagerModal(vid) {
+    const v = state.villagers.find(x => x.id === vid);
+    if (!v) return;
+    let html = `<div class="card">
+      <div class="row"><strong>${v.gender==='M'?'👨':'👩'} ${v.name} (Lv ${v.lv})</strong><span class="tag">Poin Stat: ${v.statPts}</span></div>
+      <div class="small" style="margin:5px 0;">❤️ ${Math.round(v.hp)}/${v.maxHp} | ⚡ ${Math.round(v.energy)}% | 🍖 ${Math.round(v.hunger)}%</div>
+      <div class="row" style="margin-top:7px;">
+        <button class="btn btn-sec" ${v.statPts>0?'':'disabled'} onclick="window._stat(${v.id},'str')">STR ${v.str} (+)</button>
+        <button class="btn btn-sec" ${v.statPts>0?'':'disabled'} onclick="window._stat(${v.id},'agi')">AGI ${v.agi} (+)</button>
+        <button class="btn btn-sec" ${v.statPts>0?'':'disabled'} onclick="window._stat(${v.id},'int')">INT ${v.int} (+)</button>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn ${v.forceDefend?'btn-danger':'btn-sec'}" onclick="window._tDef(${v.id})">${v.forceDefend?'⚔️ Paksa Bertahan: AKTIF':'🛡️ Paksa Bertahan (Darurat)'}</button>
+      </div>
+    </div>`;
+    ['main', 'armor', 'util'].forEach(slot => {
+      const lbl = slot === 'main' ? 'Alat / Senjata' : (slot === 'armor' ? 'Armor' : 'Utilitas');
+      const cur = v.equip[slot] ? D.ITEMS[v.equip[slot]] : null;
+      const avail = Object.entries(state.eqStock).filter(([ik, q]) => q > 0 && D.ITEMS[ik].slot === slot);
+      html += `<div class="card"><div class="row"><strong>${lbl}:</strong> <span>${cur ? cur.ico + ' ' + cur.name : 'Kosong'}</span>
+        ${cur ? `<button class="btn btn-sec" onclick="window._unEq(${v.id},'${slot}')">Lepas</button>` : ''}</div>
+        <div class="row" style="margin-top:5px;">
+          ${avail.length ? avail.map(([ik, q]) => `<button class="btn" onclick="window._eq(${v.id},'${slot}','${ik}')">${D.ITEMS[ik].ico} ${D.ITEMS[ik].name} (${q})</button>`).join('') : '<span class="small">Buat di Bengkel/Pandai Besi dulu.</span>'}
+        </div></div>`;
+    });
+    openModal(`Kartu Warga — ${v.name}`, html);
+  }
+  window._stat = (vid, s) => { const v = state.villagers.find(x => x.id === vid); if (v && v.statPts > 0) { v[s]++; v.statPts--; openVillagerModal(vid); } };
+  window._tDef = (vid) => { const v = state.villagers.find(x => x.id === vid); if (v) { v.forceDefend = !v.forceDefend; openVillagerModal(vid); } };
+  window._eq = (vid, slot, ik) => {
+    const v = state.villagers.find(x => x.id === vid);
+    if (!v || !state.eqStock[ik]) return;
+    if (v.equip[slot]) state.eqStock[v.equip[slot]] = (state.eqStock[v.equip[slot]] || 0) + 1;
+    v.equip[slot] = ik; state.eqStock[ik] -= 1; openVillagerModal(vid);
+  };
+  window._unEq = (vid, slot) => {
+    const v = state.villagers.find(x => x.id === vid);
+    if (v && v.equip[slot]) { state.eqStock[v.equip[slot]] = (state.eqStock[v.equip[slot]] || 0) + 1; v.equip[slot] = null; openVillagerModal(vid); }
+  };
+
+  // CRAFT MODAL
+  function openCraftModal() {
+    let html = `<div class="grid-2">`;
+    Object.entries(D.ITEMS).forEach(([ik, it]) => {
+      const unlocked = hasBuilt(it.reqBld);
+      const costStr = Object.entries(it.cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
+      const ok = unlocked && canAfford(it.cost);
+      html += `<div class="card ${unlocked ? '' : 'locked'}">
+        <div class="row"><strong>${it.ico} ${it.name}</strong><span class="tag">Stok: ${state.eqStock[ik]||0}</span></div>
+        <div class="small" style="margin:3px 0 6px;">${unlocked ? costStr : '🔒 Butuh ' + D.BUILDINGS[it.reqBld].name}</div>
+        <button class="btn" ${ok ? '' : 'disabled'} onclick="window._craft('${ik}')">Buat</button>
+      </div>`;
+    });
+    html += `</div>`;
+    openModal('⚒️ Craft Peralatan & Senjata', html);
+  }
+  window._craft = (ik) => {
+    const it = D.ITEMS[ik];
+    if (!canAfford(it.cost)) return;
+    payCost(it.cost); state.eqStock[ik] = (state.eqStock[ik] || 0) + 1;
+    showToast(`Berhasil membuat ${it.name}!`); openCraftModal();
+  };
+
+  // TRADE PORT MODAL
+  function openTradeModal() {
+    const hasPort = hasBuilt('trade_port');
+    let html = hasPort ? `<div class="card"><strong>🪙 Koin Desa: ${state.coins}</strong> <span class="small">(Tanpa Batas)</span></div>`
+      : `<div class="card" style="border-color:#ef4444;">⚠️ Bangun <strong>Pelabuhan Dagang</strong> di Pantai Selatan untuk barter & jual-beli Koin!</div>`;
+    const offers = [
+      { label: 'Jual 10 Kayu → 15 Koin', give: { wood: 10 }, getCoin: 15 },
+      { label: 'Jual 10 Batu → 20 Koin', give: { stone: 10 }, getCoin: 20 },
+      { label: 'Jual 5 Batu Bata → 35 Koin', give: { brick: 5 }, getCoin: 35 },
+      { label: 'Beli 10 Makanan Matang (25 Koin)', coin: 25, getRes: { food: 10 } },
+      { label: 'Beli 5 Besi (45 Koin)', coin: 45, getRes: { iron: 5 } },
+      { label: 'Beli 1 Serpihan Meteor (90 Koin)', coin: 90, getRes: { meteor: 1 } }
+    ];
+    offers.forEach((o, i) => {
+      const ok = hasPort && canAfford(o.give || {}, o.coin || 0);
+      html += `<div class="card row"><span>${o.label}</span><button class="btn" ${ok?'':'disabled'} onclick="window._trade(${i})">Tukar</button></div>`;
+    });
+    window._tradeOffers = offers;
+    openModal('⛵ Pelabuhan Dagang & Barter', html);
+  }
+  window._trade = (i) => {
+    const o = window._tradeOffers[i];
+    if (!canAfford(o.give || {}, o.coin || 0)) return;
+    payCost(o.give || {}, o.coin || 0);
+    if (o.getCoin) state.coins += o.getCoin;
+    if (o.getRes) Object.entries(o.getRes).forEach(([k, v]) => addResource(k, v));
+    showToast('Transaksi berhasil!'); openTradeModal();
+  };
+
+  // SAVE MODAL
+  function openSaveModal() {
+    let html = `<div class="small">Auto-Save berjalan otomatis setiap pagi. Manual Save kapan saja di 5 slot berikut:</div>`;
+    for (let i = 1; i <= 5; i++) {
+      const m = getSlotMeta(i);
+      html += `<div class="slot-item">
+        <div><strong>Slot ${i}</strong> ${m ? `<span class="tag">Hari ${m.day} • ${D.DIFFICULTIES[m.difficulty].name}</span>` : '<span class="small">Kosong</span>'}
+          <div class="small">${m ? `👥 ${m.pop} warga • ${m.savedAt}` : 'Belum ada data'}</div></div>
+        <div class="row">
+          <button class="btn" onclick="window._mSave(${i})">Simpan</button>
+          ${m ? `<button class="btn btn-sec" onclick="window._mLoad(${i})">Muat</button>` : ''}
+        </div>
+      </div>`;
+    }
+    html += `<button class="btn btn-danger" style="margin-top:6px;" onclick="location.reload()">Menu Utama</button>`;
+    openModal('💾 Save & Load (5 Slot)', html);
+  }
+  window._mSave = (n) => { saveToSlot(n); openSaveModal(); };
+  window._mLoad = (n) => { closeModal(); loadFromSlot(n); };
+
+  // =========================================================
+  // 7. BUTTONS & TITLE SCREEN
+  // =========================================================
+  document.querySelectorAll('.speed-btn[data-spd]').forEach(btn => {
+    btn.onclick = () => {
+      state.speed = parseInt(btn.dataset.spd, 10);
+      document.querySelectorAll('.speed-btn[data-spd]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    };
+  });
+  document.getElementById('callArmsBtn').onclick = () => {
+    state.callToArms = !state.callToArms;
+    showToast(state.callToArms ? '⚔️ SIAGA DARURAT AKTIF!' : '🛡️ Siaga darurat dimatikan.');
+    updateHUD();
+  };
+  document.getElementById('gatherBtn').onclick = () => {
+    addResource('wood', 2);
+    showToast('🪵 Memungut +2 Kayu/Ranting (tangan kosong)');
+  };
+  document.getElementById('questMinBtn').onclick = () => {
+    questMinimized = !questMinimized;
+    document.getElementById('questContent').style.display = questMinimized ? 'none' : 'block';
+    document.getElementById('questMinBtn').textContent = questMinimized ? '+' : '−';
+  };
+  document.getElementById('saveMenuBtn').onclick = openSaveModal;
+  document.getElementById('btnBag').onclick = openBagModal;
+  document.getElementById('btnBuild').onclick = openBuildModal;
+  document.getElementById('btnVillagers').onclick = openVillagersListModal;
+  document.getElementById('btnCraft').onclick = openCraftModal;
+  document.getElementById('btnTrade').onclick = openTradeModal;
+  document.getElementById('zoomInBtn').onclick = () => { cam.zoom = Math.min(cam.maxZ, cam.zoom * 1.18); };
+  document.getElementById('zoomOutBtn').onclick = () => { cam.zoom = Math.max(cam.minZ, cam.zoom * 0.85); };
+  document.getElementById('centerBtn').onclick = () => {
+    const bf = state?.buildings.find(b => b.type === 'bonfire');
+    cam.x = ((bf ? bf.x : 22) + 0.5) * TILE;
+    cam.y = ((bf ? bf.y : 28) + 0.5) * TILE;
+  };
+
+  function showToast(msg) {
+    const box = document.getElementById('toastBox');
+    const el = document.createElement('div');
+    el.className = 'toast'; el.textContent = msg;
+    box.appendChild(el); setTimeout(() => el.remove(), 3400);
+  }
+
+  function renderTitleScreen() {
+    document.getElementById('diffGrid').innerHTML = Object.values(D.DIFFICULTIES).map(d => `
+      <div class="diff-card ${selectedDifficulty===d.id?'selected':''}" onclick="window._selDiff('${d.id}')">
+        <h4>${d.name}</h4><p>${d.desc}</p>
+      </div>`).join('');
+    let sh = '';
+    for (let i = 1; i <= 5; i++) {
+      const m = getSlotMeta(i);
+      sh += `<div class="slot-item">
+        <div><strong>Slot ${i}</strong> ${m ? `<span class="tag">Hari ${m.day} • ${D.DIFFICULTIES[m.difficulty].name}</span>` : '<span class="small">Kosong</span>'}
+          <div class="small">${m ? `👥 ${m.pop} warga • ${m.savedAt}` : 'Mulai petualangan baru'}</div></div>
+        <div class="row">
+          ${m ? `<button class="btn btn-success" onclick="window._tLoad(${i})">Lanjut</button>` : ''}
+          <button class="btn" onclick="window._tNew(${i})">Baru</button>
+        </div>
+      </div>`;
+    }
+    document.getElementById('titleSlots').innerHTML = sh;
+  }
+  window._selDiff = (id) => { selectedDifficulty = id; renderTitleScreen(); };
+  window._tNew = (n) => createNewGame(selectedDifficulty, n);
+  window._tLoad = (n) => loadFromSlot(n);
+  renderTitleScreen();
+
+  // Main Loop
+  let lastT = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - lastT) / 1000);
+    lastT = now;
+    update(dt);
+    window.TNS_RENDER.draw(ctx, state, cam, ghost, now / 1000);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
