@@ -680,7 +680,7 @@
             tb.buildProg += (0.16 + v.str * 0.015) * toolB * dt;
             v.energy = Math.max(0, v.energy - 2 * dt);
             gainXp(v, 3 * dt);
-            if (tb.buildProg >= 1) {
+            if (!tb.built && tb.buildProg >= 1) {
               tb.buildProg = 1; tb.built = true;
               showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
             }
@@ -1419,10 +1419,10 @@
     showToast(state.callToArms ? '⚔️ SIAGA DARURAT AKTIF!' : '🛡️ Siaga darurat dimatikan.');
     updateHUD();
   };
-  document.getElementById('questMinBtn').onclick = () => {
-    questMinimized = !questMinimized;
-    document.getElementById('questContent').style.display = questMinimized ? 'none' : 'block';
-    document.getElementById('questMinBtn').textContent = questMinimized ? '+' : '−';
+  document.getElementById('questBox').onclick = () => {
+    const qb = document.getElementById('questBox');
+    qb.classList.toggle('expanded');
+    document.getElementById('questMinBtn').textContent = qb.classList.contains('expanded') ? '−' : '+';
   };
   document.getElementById('saveMenuBtn').onclick = openSaveModal;
   document.getElementById('btnBag').onclick = openBagModal;
@@ -1430,8 +1430,6 @@
   document.getElementById('btnVillagers').onclick = openVillagersListModal;
   document.getElementById('btnCraft').onclick = openCraftModal;
   document.getElementById('btnTrade').onclick = openTradeModal;
-  document.getElementById('zoomInBtn').onclick = () => { cam.zoom = Math.min(cam.maxZ, cam.zoom * 1.18); };
-  document.getElementById('zoomOutBtn').onclick = () => { cam.zoom = Math.max(cam.minZ, cam.zoom * 0.85); };
   document.getElementById('centerBtn').onclick = () => {
     const bf = state?.buildings.find(b => b.type === 'bonfire');
     cam.x = ((bf ? bf.x : 22) + 0.5) * TILE;
