@@ -12,17 +12,43 @@
 <!-- Portrait Hint -->
 <div id="portraitHint">📱 Putar HP ke posisi miring (Landscape) untuk tampilan terbaik</div>
 
-<!-- Title Screen -->
+<!-- Title Screen (The Bonfire 2 style) -->
 <div id="titleScreen">
-  <div class="title-box">
-    <div class="title-logo">
-      <h1>THE NIGHT SURVIVES</h1>
-      <p>Virus meteor aktif di malam hari. Rintis desa dari nol hingga Abad Pertengahan — bertahan sampai Hari 100!</p>
+  <!-- View 1: Main Menu -->
+  <div class="ts-left" id="tsMain">
+    <div class="ts-emblem">🔥</div>
+    <div class="ts-title-top">THE NIGHT</div>
+    <div class="ts-title-main">SURVIVES</div>
+    <div class="ts-title-sub">— UNCHARTED LANDS —</div>
+    <div class="ts-btn-stack">
+      <button class="bf-btn" id="tsPlayBtn">Mulai</button>
+      <button class="bf-btn" id="tsOptBtn">Opsi</button>
     </div>
-    <div class="small" style="margin-bottom:5px;font-weight:700;color:#e2e8f0;">1. Pilih Mode Kesulitan (untuk Game Baru):</div>
-    <div class="diff-grid" id="diffGrid"></div>
-    <div class="small" style="margin-bottom:5px;font-weight:700;color:#e2e8f0;">2. Pilih Slot Save (5 Slot — Auto & Manual Save):</div>
-    <div id="titleSlots"></div>
+  </div>
+
+  <!-- View 2: 5 Save Slots (TEMPAT) -->
+  <div class="ts-panel" id="tsSlotsPanel" style="display:none;">
+    <div class="ts-panel-title">TEMPAT</div>
+    <div class="ts-slot-list" id="titleSlots"></div>
+    <button class="bf-back-btn" id="tsSlotsBack">KEMBALI</button>
+  </div>
+
+  <!-- View 3: Difficulty Selection (for New Game) -->
+  <div class="ts-panel" id="tsDiffPanel" style="display:none;">
+    <div class="ts-panel-title">PILIH MODE</div>
+    <div class="ts-slot-list" id="diffGrid"></div>
+    <button class="bf-back-btn" id="tsDiffBack">KEMBALI</button>
+  </div>
+
+  <!-- View 4: Options -->
+  <div class="ts-panel" id="tsOptPanel" style="display:none;">
+    <div class="ts-panel-title">OPSI</div>
+    <div class="ts-slot-list">
+      <div class="bf-slot" style="cursor:default;"><span>BAHASA : INDONESIA</span></div>
+      <div class="bf-slot" style="cursor:default;"><span>GRAFIK : BERSIH (2D)</span></div>
+      <div class="bf-slot" style="cursor:default;"><span>THE NIGHT SURVIVES v0.2</span></div>
+    </div>
+    <button class="bf-back-btn" id="tsOptBack">KEMBALI</button>
   </div>
 </div>
 

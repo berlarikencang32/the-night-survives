@@ -176,7 +176,7 @@
       const raw = localStorage.getItem(slotKey(n));
       if (!raw) return null;
       const d = JSON.parse(raw);
-      return { day: d.day, difficulty: d.difficulty, pop: d.villagers.filter(v => !v.dead).length, savedAt: d.savedAt };
+      return { day: d.day, difficulty: d.difficulty, villageName: d.villageName || 'Desa', pop: d.villagers.filter(v => !v.dead).length, savedAt: d.savedAt };
     } catch { return null; }
   }
   function saveToSlot(n, silent = false) {
@@ -1511,28 +1511,51 @@
     box.appendChild(el); setTimeout(() => el.remove(), 3400);
   }
 
+  let pendingNewSlot = 1;
+  function showTsView(id) {
+    ['tsMain', 'tsSlotsPanel', 'tsDiffPanel', 'tsOptPanel'].forEach(v => {
+      document.getElementById(v).style.display = v === id ? 'flex' : 'none';
+    });
+  }
+  document.getElementById('tsPlayBtn').onclick = () => { renderTitleScreen(); showTsView('tsSlotsPanel'); };
+  document.getElementById('tsOptBtn').onclick = () => showTsView('tsOptPanel');
+  document.getElementById('tsSlotsBack').onclick = () => showTsView('tsMain');
+  document.getElementById('tsDiffBack').onclick = () => showTsView('tsSlotsPanel');
+  document.getElementById('tsOptBack').onclick = () => showTsView('tsMain');
+
   function renderTitleScreen() {
-    document.getElementById('diffGrid').innerHTML = Object.values(D.DIFFICULTIES).map(d => `
-      <div class="diff-card ${selectedDifficulty===d.id?'selected':''}" onclick="window._selDiff('${d.id}')">
-        <h4>${d.name}</h4><p>${d.desc}</p>
-      </div>`).join('');
     let sh = '';
     for (let i = 1; i <= 5; i++) {
       const m = getSlotMeta(i);
-      sh += `<div class="slot-item">
-        <div><strong>Slot ${i}</strong> ${m ? `<span class="tag">Hari ${m.day} • ${D.DIFFICULTIES[m.difficulty].name}</span>` : '<span class="small">Kosong</span>'}
-          <div class="small">${m ? `👥 ${m.pop} warga • ${m.savedAt}` : 'Mulai petualangan baru'}</div></div>
-        <div class="row">
-          ${m ? `<button class="btn btn-success" onclick="window._tLoad(${i})">Lanjut</button>` : ''}
-          <button class="btn" onclick="window._tNew(${i})">Baru</button>
-        </div>
-      </div>`;
+      if (m) {
+        sh += `<div class="bf-slot" onclick="window._tLoad(${i})">
+          <strong>${m.villageName} — HARI ${m.day}</strong>
+          <small>${D.DIFFICULTIES[m.difficulty].name} • ${m.savedAt}</small>
+          <button class="bf-del" title="Hapus Save" onclick="event.stopPropagation();window._tDel(${i})"><span>✕</span></button>
+        </div>`;
+      } else {
+        sh += `<div class="bf-slot" onclick="window._tPickNew(${i})">
+          <strong>MULAI GAME BARU</strong>
+        </div>`;
+      }
     }
     document.getElementById('titleSlots').innerHTML = sh;
+
+    document.getElementById('diffGrid').innerHTML = Object.values(D.DIFFICULTIES).map(d => `
+      <div class="bf-slot" onclick="window._tStartDiff('${d.id}')">
+        <strong>${d.name.toUpperCase()}</strong>
+        <small>Refund ${Math.round(d.refund * 100)}%${d.permadeath ? ' • Gugur Permanen' : ''}</small>
+      </div>`).join('');
   }
-  window._selDiff = (id) => { selectedDifficulty = id; renderTitleScreen(); };
-  window._tNew = (n) => createNewGame(selectedDifficulty, n);
+  window._tPickNew = (n) => { pendingNewSlot = n; showTsView('tsDiffPanel'); };
+  window._tStartDiff = (id) => { selectedDifficulty = id; createNewGame(id, pendingNewSlot); };
   window._tLoad = (n) => loadFromSlot(n);
+  window._tDel = (n) => {
+    if (confirm(`Hapus data di Slot ${n}?`)) {
+      localStorage.removeItem(slotKey(n));
+      renderTitleScreen();
+    }
+  };
   renderTitleScreen();
 
   // Main Loop
