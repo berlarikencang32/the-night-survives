@@ -8,6 +8,8 @@
   let state = null;
   let selectedDifficulty = 'normal';
   let ghost = null; // { type, tx, ty, valid, relocateId? }
+  let isDraggingGhost = false;
+  let lastRoadPos = null, lastRoadDir = [1, 0];
   let questMinimized = false;
 
   const cam = { x: MAP_W * TILE / 2, y: MAP_H * TILE * 0.65, zoom: 0.95, minZ: 0.42, maxZ: 2.0 };
@@ -342,8 +344,33 @@
       spawnNightWave();
     }
     if (!isNight() && state.monsters.length > 0) {
-      state.monsters.forEach(m => { m.hp -= 45 * simDt; });
+      // Regular monsters retreat/burn in sunlight; BOSSES stay until defeated!
+      state.monsters.forEach(m => { if (!m.isBoss) m.hp -= 45 * simDt; });
       state.monsters = state.monsters.filter(m => m.hp > 0);
+    }
+
+    // Tick Building Upgrades (not instant!)
+    state.buildings.forEach(b => {
+      if (b.upgrading) {
+        const upTime = getBuildTime(b.type, b.lv + 1);
+        b.upgradeProg = (b.upgradeProg || 0) + simDt / upTime;
+        if (b.upgradeProg >= 1) {
+          b.upgrading = false; b.upgradeProg = 0;
+          b.lv += 1; b.maxHp = 120 + b.lv * 45; b.hp = b.maxHp;
+          showToast(`⬆️ ${D.BUILDINGS[b.type].name} selesai di-upgrade ke Lv ${b.lv}!`);
+        }
+      }
+    });
+
+    // Tick Craft Queue (not instant!)
+    if (state.craftQueue && state.craftQueue.length > 0) {
+      const cur = state.craftQueue[0];
+      cur.prog += simDt / cur.time;
+      if (cur.prog >= 1) {
+        state.eqStock[cur.itemKey] = (state.eqStock[cur.itemKey] || 0) + 1;
+        showToast(`⚒️ Selesai membuat ${D.ITEMS[cur.itemKey].name}!`);
+        state.craftQueue.shift();
+      }
     }
 
     updateAnimals(simDt);
@@ -352,6 +379,16 @@
     updateProjectiles(simDt);
     updateHUD();
     updateQuestBox();
+  }
+
+  function getBuildTime(type, lv = 1) {
+    const base = type === 'road' ? 2.5 : (type === 'wall' ? 4 : (type === 'bonfire' ? 6 : (type === 'tent' ? 8 : (type === 'trade_port' || type === 'barracks' ? 24 : 14))));
+    return base * (1 + (lv - 1) * 0.45);
+  }
+  function getEnergyDrainPerSec(lv) {
+    // Lv 1 = 16 game hours (160s), Lv 24 = 22 game hours (220s)
+    const hours = 16 + (Math.min(24, lv) - 1) * (6 / 23);
+    return 100 / (hours * 10);
   }
 
   function onNewDay() {
@@ -751,8 +788,9 @@
   }
 
   function gainXp(v, amt) {
+    if (v.lv >= 24) return; // Max Level 24
     v.xp += amt;
-    if (v.xp >= v.lv * 40) { v.xp -= v.lv * 40; v.lv += 1; v.statPts += 2; }
+    if (v.xp >= v.lv * 40) { v.xp -= v.lv * 40; v.lv += 1; v.statPts += 1; }
   }
 
   function damageMonster(m, dmg, attacker) {
@@ -855,7 +893,7 @@
   function moveToward(v, tx, ty, dt) {
     const ang = Math.atan2(ty - v.y, tx - v.x);
     const utilSpd = v.equip.util && D.ITEMS[v.equip.util]?.speed ? D.ITEMS[v.equip.util].speed : 0;
-    const spd = (56 + v.agi * 3.5) * getRoadSpeedMult(v.x, v.y) * (1 + utilSpd);
+    const spd = (30 + v.agi * 1.5) * getRoadSpeedMult(v.x, v.y) * (1 + utilSpd);
     v.x += Math.cos(ang) * spd * dt; v.y += Math.sin(ang) * spd * dt;
   }
   function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
@@ -877,18 +915,35 @@
     return { x: (sx - window.innerWidth / 2) / cam.zoom + cam.x, y: (sy - window.innerHeight / 2) / cam.zoom + cam.y };
   }
   canvas.addEventListener('pointerdown', e => {
-    isDragging = true; movedDist = 0;
+    isDragging = true; movedDist = 0; isDraggingGhost = false;
     dragStart = { x: e.clientX, y: e.clientY }; camStart = { x: cam.x, y: cam.y };
+    if (ghost) {
+      const w = screenToWorld(e.clientX, e.clientY);
+      const [gw, gh] = getSize(ghost.type);
+      if (w.x >= ghost.tx * TILE && w.x <= (ghost.tx + gw) * TILE && w.y >= ghost.ty * TILE && w.y <= (ghost.ty + gh) * TILE) {
+        isDraggingGhost = true;
+      }
+    }
   });
   window.addEventListener('pointermove', e => {
     if (!isDragging) return;
     const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
     movedDist = Math.hypot(dx, dy);
-    cam.x = camStart.x - dx / cam.zoom; cam.y = camStart.y - dy / cam.zoom;
+    if (isDraggingGhost && ghost) {
+      const w = screenToWorld(e.clientX, e.clientY);
+      const [gw, gh] = getSize(ghost.type);
+      ghost.tx = Math.floor(w.x / TILE - gw / 2 + 0.5);
+      ghost.ty = Math.floor(w.y / TILE - gh / 2 + 0.5);
+      ghost.valid = canPlaceBuilding(ghost.type, ghost.tx, ghost.ty, ghost.relocateId);
+      updatePlaceBar();
+    } else {
+      cam.x = camStart.x - dx / cam.zoom; cam.y = camStart.y - dy / cam.zoom;
+    }
   });
   window.addEventListener('pointerup', e => {
     if (!isDragging) return;
     isDragging = false;
+    if (isDraggingGhost) { isDraggingGhost = false; return; }
     if (movedDist < 8 && state) handleMapClick(e.clientX, e.clientY);
   });
   canvas.addEventListener('wheel', e => {
@@ -931,8 +986,9 @@
     if (coinCost > 0 && state.coins < coinCost) { showToast('Koin tidak cukup!'); return; }
     if (coinCost > 0) state.coins -= coinCost;
     const isInstant = def.isDecor;
+    const placedType = ghost.type, placedX = ghost.tx, placedY = ghost.ty;
     state.buildings.push({
-      id: state.nextId++, type: ghost.type, x: ghost.tx, y: ghost.ty, lv: 1,
+      id: state.nextId++, type: placedType, x: placedX, y: placedY, lv: 1,
       hp: 120, maxHp: 120,
       built: isInstant,
       buildProg: isInstant ? 1 : 0,
@@ -940,8 +996,22 @@
       delivered: {},
       spent: {}
     });
-    showToast(`📐 Blueprint ${def.name} diletakkan! Warga akan mengangkut bahan & membangunnya.`);
-    ghost = null; updatePlaceBar();
+    showToast(`📐 Blueprint ${def.name} diletakkan!`);
+
+    // Auto-Continue Road in the same direction!
+    if (placedType === 'road') {
+      if (lastRoadPos) {
+        const ddx = placedX - lastRoadPos[0], ddy = placedY - lastRoadPos[1];
+        if (Math.abs(ddx) + Math.abs(ddy) === 1) lastRoadDir = [ddx, ddy];
+      }
+      lastRoadPos = [placedX, placedY];
+      const nx = placedX + lastRoadDir[0], ny = placedY + lastRoadDir[1];
+      ghost = { type: 'road', tx: nx, ty: ny, relocateId: null, valid: canPlaceBuilding('road', nx, ny) };
+      updatePlaceBar();
+    } else {
+      lastRoadPos = null;
+      ghost = null; updatePlaceBar();
+    }
   };
   document.getElementById('cancelPlaceBtn').onclick = () => { ghost = null; updatePlaceBar(); };
 
@@ -1149,12 +1219,14 @@
   }
   window._upBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
+    if (!b || b.upgrading) return;
     const cost = getCostForLevel(b.type, b.lv + 1);
     if (!canAfford(cost)) return;
-    payCost(cost); b.lv += 1; b.maxHp = 120 + b.lv * 45; b.hp = b.maxHp;
+    payCost(cost);
+    b.upgrading = true; b.upgradeProg = 0;
     for (const [k, v] of Object.entries(cost)) b.spent[k] = (b.spent[k] || 0) + v;
-    showToast(`⬆️ ${D.BUILDINGS[b.type].name} naik ke Level ${b.lv}!`);
-    openBuildingModal(bid);
+    showToast(`🔨 Memulai upgrade ${D.BUILDINGS[b.type].name} ke Lv ${b.lv + 1}...`);
+    closeModal();
   };
   window._delBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
@@ -1248,8 +1320,12 @@
   window._craft = (ik) => {
     const it = D.ITEMS[ik];
     if (!canAfford(it.cost)) return;
-    payCost(it.cost); state.eqStock[ik] = (state.eqStock[ik] || 0) + 1;
-    showToast(`Berhasil membuat ${it.name}!`); openCraftModal();
+    payCost(it.cost);
+    if (!state.craftQueue) state.craftQueue = [];
+    const craftTime = 5 + (it.tier || 1) * 3;
+    state.craftQueue.push({ itemKey: ik, prog: 0, time: craftTime });
+    showToast(`⚒️ Mulai menempa ${it.name} (${craftTime} dtk)...`);
+    openCraftModal();
   };
 
   // TRADE PORT MODAL

@@ -347,6 +347,10 @@ window.TNS_RENDER = (() => {
       ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('L' + b.lv, bx + bw - 10.5, by + 9);
     }
+    if (b.upgrading) {
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(bx + 4, by - 7, bw - 8, 5);
+      ctx.fillStyle = '#f59e0b'; ctx.fillRect(bx + 4, by - 7, (bw - 8) * Math.min(1, b.upgradeProg || 0), 5);
+    }
   }
 
   function drawChibiVillager(ctx, v, nowSec, D) {
@@ -366,6 +370,17 @@ window.TNS_RENDER = (() => {
     if (v.carrying && D.RESOURCES[v.carrying.key]) {
       ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(D.RESOURCES[v.carrying.key].ico, v.x, v.y - 17 + bob);
+    } else if (v.statPts > 0) {
+      // Upward EXP arrow indicator!
+      const floatY = Math.sin(nowSec * 5) * 2;
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.moveTo(v.x, v.y - 27 + floatY);
+      ctx.lineTo(v.x - 10, v.y - 17 + floatY);
+      ctx.lineTo(v.x + 10, v.y - 17 + floatY);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#052e16'; ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('EXP', v.x, v.y - 18.5 + floatY);
     }
     ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(v.name, v.x, v.y + 18);
