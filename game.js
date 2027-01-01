@@ -104,14 +104,25 @@
     placeMine(20, 76, 9, 15);
 
     const props = [];
+    let pid = 1;
     for (let y = 22; y <= 33; y += 2) {
       for (let x = 4; x < MAP_W - 4; x += 2) {
         if (grid[y][x] === 'forest') {
           const r = Math.random();
-          if (r < 0.45) props.push({ x, y, kind: 'tree', amt: 100 });
-          else if (r < 0.56) props.push({ x, y, kind: 'herb', amt: 100 });
-          else if (r < 0.64) props.push({ x, y, kind: 'poison', amt: 100 });
+          if (r < 0.45) props.push({ id: pid++, x, y, kind: 'tree', amt: 100 });
+          else if (r < 0.56) props.push({ id: pid++, x, y, kind: 'herb', amt: 100 });
+          else if (r < 0.64) props.push({ id: pid++, x, y, kind: 'poison', amt: 100 });
         }
+      }
+    }
+    // Scattered Trees & Rocks across open land so the wide map feels lush & alive!
+    for (let y = 32; y <= 59; y += 3) {
+      for (let x = 5; x < MAP_W - 5; x += 3) {
+        if (grid[y][x] !== 'land') continue;
+        if (Math.hypot(x - 44, y - 58) < 7) continue; // Keep starting shore clear
+        const r = Math.random();
+        if (r < 0.14) props.push({ id: pid++, x, y, kind: 'tree', amt: 100 });
+        else if (r < 0.21) props.push({ id: pid++, x, y, kind: 'rock', amt: 100 });
       }
     }
     return { grid, zoneGrid, bridges, props };
@@ -395,6 +406,17 @@
 
   function onNewDay() {
     state.map.props.forEach(p => { p.amt = Math.min(100, p.amt + 50); });
+    // Natural Tree regrowth on empty land tiles (Rocks NEVER respawn!)
+    for (let i = 0; i < 3; i++) {
+      const tx = 6 + Math.floor(Math.random() * (MAP_W - 12));
+      const ty = 32 + Math.floor(Math.random() * 26);
+      if (state.map.grid[ty]?.[tx] !== 'land') continue;
+      const occupied = state.buildings.some(b => {
+        const [bw, bh] = getSize(b.type);
+        return tx >= b.x - 1 && tx <= b.x + bw && ty >= b.y - 1 && ty <= b.y + bh;
+      }) || state.map.props.some(p => Math.hypot(p.x - tx, p.y - ty) < 2);
+      if (!occupied) state.map.props.push({ id: state.nextId++, x: tx, y: ty, kind: 'tree', amt: 100 });
+    }
     spawnDayAnimals();
 
     // Wake up sheltered villagers
@@ -700,6 +722,26 @@
           }
           return;
         }
+      }
+
+      // Idle villagers clear Trees/Rocks marked with "Singkirkan"
+      const clearTarget = !jobB ? state.map.props.find(p => p.clearing) : null;
+      if (clearTarget) {
+        v.state = 'work';
+        const px = (clearTarget.x + 0.5) * TILE, py = (clearTarget.y + 0.5) * TILE;
+        if (dist(v.x, v.y, px, py) > 26) {
+          moveToward(v, px, py, dt);
+        } else {
+          v.workTimer += dt;
+          v.energy = Math.max(0, v.energy - 1.5 * dt);
+          if (v.workTimer >= 3.0) {
+            v.workTimer = 0;
+            addResource(clearTarget.kind === 'rock' ? 'stone' : 'wood', 4);
+            state.map.props = state.map.props.filter(p => p !== clearTarget);
+            gainXp(v, 5);
+          }
+        }
+        return;
       }
 
       // Hunter AI: Harvest Carcasses FIRST, then hunt daytime animals!
@@ -1154,9 +1196,10 @@
       return;
     }
 
-    // Click Bridge (2x2) to unlock Locked Zone!
-    const br = state.map.bridges.find(b => tx >= b.x && tx < b.x + 2 && ty >= b.y && ty < b.y + 2 && !state.unlockedZones[b.zoneId]);
-    if (br) { openZoneModal(br.zoneId); return; }
+    // Hide floating Singkirkan button on any click
+    const clearBtn = document.getElementById('clearPropBtn');
+    clearBtn.style.display = 'none';
+    window._selectedProp = null;
 
     // Click Villager
     const clickedV = state.villagers.find(v => !v.dead && !v.sheltered && dist(w.x, w.y, v.x, v.y) < 18);
@@ -1168,7 +1211,26 @@
       return tx >= b.x && tx < b.x + bw && ty >= b.y && ty < b.y + bh;
     });
     if (clickedB) { openBuildingModal(clickedB.id); return; }
+
+    // Click Tree or Rock -> show clean floating "Singkirkan" button!
+    const clickedProp = state.map.props.find(p =>
+      (p.kind === 'tree' || p.kind === 'rock') && !p.clearing &&
+      dist(w.x, w.y, (p.x + 0.5) * TILE, (p.y + 0.5) * TILE) < 18
+    );
+    if (clickedProp) {
+      window._selectedProp = clickedProp;
+      clearBtn.style.left = `${Math.min(window.innerWidth - 110, Math.max(12, sx - 42))}px`;
+      clearBtn.style.top = `${Math.max(54, sy - 42)}px`;
+      clearBtn.style.display = 'block';
+    }
   }
+  document.getElementById('clearPropBtn').onclick = () => {
+    if (window._selectedProp) {
+      window._selectedProp.clearing = true;
+      window._selectedProp = null;
+      document.getElementById('clearPropBtn').style.display = 'none';
+    }
+  };
 
   // =========================================================
   // 6. TUTORIAL QUEST TRACKER & MODALS

@@ -130,11 +130,22 @@ window.TNS_RENDER = (() => {
         ctx.beginPath(); ctx.arc(cx, cy, 9 + Math.sin(nowSec * 3) * 1.5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#22c55e';
         ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'rock') {
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 7, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#64748b';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 1, 11, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath(); ctx.ellipse(cx - 3, cy - 2, 6, 4.5, 0, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'poison') {
         ctx.fillStyle = 'rgba(168, 85, 247, 0.35)';
         ctx.beginPath(); ctx.arc(cx, cy, 9 + Math.cos(nowSec * 3) * 1.5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#a855f7';
         ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+      }
+      if (p.clearing) {
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2); ctx.stroke();
       }
     });
 
