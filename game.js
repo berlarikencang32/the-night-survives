@@ -687,7 +687,15 @@
             gainXp(v, 3 * dt);
             if (!tb.built && tb.buildProg >= 1) {
               tb.buildProg = 1; tb.built = true;
-              showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
+              if (tb.type === 'bridge_river') {
+                state.unlockedZones.river_east = true;
+                showToast('🌉 Jembatan Sungai selesai! Wilayah Seberang Sungai TERBUKA!');
+              } else if (tb.type === 'bridge_cliff') {
+                if (tb.y <= 24) { state.unlockedZones.north_cliff = true; showToast('⛰️ Jembatan Jurang selesai! Dataran Tinggi Utara TERBUKA!'); }
+                else { state.unlockedZones.south_peninsula = true; showToast('🏝️ Jembatan Selat selesai! Semenanjung Kuno TERBUKA!'); }
+              } else {
+                showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
+              }
             }
           }
           return;
@@ -905,9 +913,11 @@
   // 4B. ROAD-WEIGHTED A* PATHFINDING (NO WATER/CLIFF/BUILDING CLIPPING)
   // =========================================================
   function isUnlockedBridge(tx, ty) {
-    return state.map.bridges.some(br =>
-      state.unlockedZones[br.zoneId] && tx >= br.x && tx < br.x + 2 && ty >= br.y && ty < br.y + 2
-    );
+    return state.buildings.some(b => {
+      if (!b.built || (b.type !== 'bridge_river' && b.type !== 'bridge_cliff')) return false;
+      const [bw, bh] = getSize(b.type);
+      return tx >= b.x && tx < b.x + bw && ty >= b.y && ty < b.y + bh;
+    });
   }
 
   function isTileWalkable(tx, ty, goalBldId = null, isFlying = false) {
@@ -922,10 +932,10 @@
       if (t === 'ocean' || t === 'water' || t === 'cliff' || t === 'mountain') return false;
     }
 
-    // Cannot walk through buildings (except Roads & the destination building itself)
+    // Cannot walk through buildings (except Roads, Bridges, & the destination building itself)
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
-      if (!b.built || b.type === 'road' || b.id === goalBldId) continue;
+      if (!b.built || b.type === 'road' || b.type === 'bridge_river' || b.type === 'bridge_cliff' || b.id === goalBldId) continue;
       const [bw, bh] = getSize(b.type);
       if (tx >= b.x && tx < b.x + bw && ty >= b.y && ty < b.y + bh) return false;
     }

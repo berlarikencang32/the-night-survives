@@ -110,22 +110,7 @@ window.TNS_RENDER = (() => {
       ctx.restore();
     }
 
-    // 2. BRIDGE / ZONE UNLOCK MARKERS (2x2 visual)
-    state.map.bridges.forEach(br => {
-      const px = br.x * TILE, py = br.y * TILE;
-      const unlocked = state.unlockedZones[br.zoneId];
-      if (unlocked) {
-        ctx.fillStyle = '#92400e';
-        ctx.fillRect(px, py, TILE * 2, TILE * 2);
-        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
-        ctx.strokeRect(px, py, TILE * 2, TILE * 2);
-      } else {
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
-        ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE * 2 - 4, TILE * 2 - 4, 8); ctx.fill();
-        ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(D.ZONES[br.zoneId].ico, px + TILE, py + TILE);
-      }
-    });
+    // 2. (Bridges are now freely placed by the player as buildings!)
 
     // 3. FOREST PROPS
     state.map.props.forEach(p => {
@@ -321,6 +306,19 @@ window.TNS_RENDER = (() => {
       ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 3.5;
       ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(22, 0); ctx.moveTo(0, -22); ctx.lineTo(0, 22); ctx.stroke();
       ctx.restore();
+    } else if (b.type === 'bridge_river' || b.type === 'bridge_cliff') {
+      ctx.fillStyle = b.lv >= 2 ? '#94a3b8' : '#92400e';
+      ctx.beginPath(); ctx.roundRect(bx + 1, by + 1, bw - 2, bh - 2, 4); ctx.fill();
+      ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2; ctx.stroke();
+      // Planks detail
+      ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1.5;
+      for (let i = 1; i < 4; i++) {
+        if (b.type === 'bridge_river') {
+          ctx.beginPath(); ctx.moveTo(bx + (bw / 4) * i, by + 2); ctx.lineTo(bx + (bw / 4) * i, by + bh - 2); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.moveTo(bx + 2, by + (bh / 4) * i); ctx.lineTo(bx + bw - 2, by + (bh / 4) * i); ctx.stroke();
+        }
+      }
     } else if (b.type === 'wall') {
       ctx.fillStyle = b.lv >= 5 ? '#94a3b8' : (b.lv >= 3 ? '#b45309' : '#78350f');
       ctx.beginPath(); ctx.roundRect(bx + 2, by + 4, bw - 4, bh - 8, 3); ctx.fill();

@@ -188,6 +188,16 @@ window.TNS_DATA = {
       name: 'Lentera Emas', ico: '🏮', era: 4, maxLv: 1, maxCount: 30, workers: 0,
       req: ['trade_port'], baseCost: {}, coinCost: 80, isDecor: true, terrain: ['land', 'beach'],
       desc: 'Dekorasi bercahaya hangat di malam hari.'
+    },
+    bridge_river: {
+      name: 'Jembatan Sungai', ico: '🌉', era: 2, maxLv: 3, maxCount: 2, workers: 0,
+      req: ['sawmill'], baseCost: { wood: 20, plank: 10 }, terrain: ['water'],
+      desc: 'Bangun di lokasi sungai pilihanmu (maks 2) untuk membuka Area Seberang Sungai!'
+    },
+    bridge_cliff: {
+      name: 'Jembatan Jurang', ico: '⛰️', era: 3, maxLv: 3, maxCount: 2, workers: 0,
+      req: ['brick_kiln'], baseCost: { plank: 16, stone: 16, brick: 10 }, terrain: ['cliff', 'ocean'],
+      desc: 'Bangun di lokasi jurang/selat pilihanmu (maks 2) untuk membuka Area Utara / Semenanjung!'
     }
   },
 
@@ -195,6 +205,7 @@ window.TNS_DATA = {
   FOOTPRINTS: {
     road: [1, 1], wall: [1, 1], decor_lantern: [1, 1], decor_statue: [2, 2],
     bonfire: [2, 2], tent: [2, 2], well: [2, 2], watchtower: [2, 2],
+    bridge_river: [3, 2], bridge_cliff: [2, 3],
     hut: [3, 3], warehouse: [3, 3], woodcutter: [3, 3], hunter: [3, 3],
     cookhouse: [3, 3], fishing_dock: [3, 2], sawmill: [3, 3], mine: [3, 3],
     brick_kiln: [3, 3], workshop: [3, 3], tannery: [3, 3], windmill: [3, 3],
