@@ -306,19 +306,28 @@ window.TNS_RENDER = (() => {
       ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 3.5;
       ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(22, 0); ctx.moveTo(0, -22); ctx.lineTo(0, 22); ctx.stroke();
       ctx.restore();
-    } else if (b.type === 'bridge_river' || b.type === 'bridge_cliff') {
+    } else if (b.type === 'bridge_river') {
       ctx.fillStyle = b.lv >= 2 ? '#94a3b8' : '#92400e';
       ctx.beginPath(); ctx.roundRect(bx + 1, by + 1, bw - 2, bh - 2, 4); ctx.fill();
       ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2; ctx.stroke();
-      // Planks detail
       ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1.5;
       for (let i = 1; i < 4; i++) {
-        if (b.type === 'bridge_river') {
-          ctx.beginPath(); ctx.moveTo(bx + (bw / 4) * i, by + 2); ctx.lineTo(bx + (bw / 4) * i, by + bh - 2); ctx.stroke();
-        } else {
-          ctx.beginPath(); ctx.moveTo(bx + 2, by + (bh / 4) * i); ctx.lineTo(bx + bw - 2, by + (bh / 4) * i); ctx.stroke();
-        }
+        ctx.beginPath(); ctx.moveTo(bx + (bw / 4) * i, by + 2); ctx.lineTo(bx + (bw / 4) * i, by + bh - 2); ctx.stroke();
       }
+    } else if (b.type === 'bridge_cliff') {
+      // Illustrated Mountain Switchback (Zigzag Path) climbing the cliff!
+      ctx.fillStyle = '#475569';
+      ctx.beginPath(); ctx.roundRect(bx + 1, by + 1, bw - 2, bh - 2, 5); ctx.fill();
+      ctx.strokeStyle = b.lv >= 2 ? '#cbd5e1' : '#d6d3d1';
+      ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx + bw * 0.25, by + bh - 6);
+      ctx.lineTo(bx + bw * 0.78, by + bh * 0.66);
+      ctx.lineTo(bx + bw * 0.22, by + bh * 0.34);
+      ctx.lineTo(bx + bw * 0.75, by + 6);
+      ctx.stroke();
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2;
+      ctx.stroke();
     } else if (b.type === 'wall') {
       ctx.fillStyle = b.lv >= 5 ? '#94a3b8' : (b.lv >= 3 ? '#b45309' : '#78350f');
       ctx.beginPath(); ctx.roundRect(bx + 2, by + 4, bw - 4, bh - 8, 3); ctx.fill();

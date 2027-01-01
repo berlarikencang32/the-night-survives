@@ -195,9 +195,9 @@ window.TNS_DATA = {
       desc: 'Bangun di lokasi sungai pilihanmu (maks 2) untuk membuka Area Seberang Sungai!'
     },
     bridge_cliff: {
-      name: 'Jembatan Jurang', ico: '⛰️', era: 3, maxLv: 3, maxCount: 2, workers: 0,
+      name: 'Jalur Tebing Zigzag', ico: '⛰️', era: 3, maxLv: 3, maxCount: 2, workers: 0,
       req: ['brick_kiln'], baseCost: { plank: 16, stone: 16, brick: 10 }, terrain: ['cliff', 'ocean'],
-      desc: 'Bangun di lokasi jurang/selat pilihanmu (maks 2) untuk membuka Area Utara / Semenanjung!'
+      desc: 'Jalan menanjak berkelok (zigzag) di dinding tebing (maks 2) untuk membuka Dataran Tinggi Utara!'
     }
   },
 
