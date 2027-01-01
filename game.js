@@ -144,7 +144,7 @@
 
     saveToSlot(slotNum, true);
     startPlayUI();
-    showToast('Hari 1 dimulai! Klik tombol 🪵 di kanan untuk pungut ranting, lalu bangun Api Ungun!');
+    showToast('Hari 1 dimulai! Klik 🏗️ Bangun lalu taruh Blueprint Api Ungun — warga akan otomatis mencari kayu & membangunnya!');
   }
 
   function makeVillager(id, name, gender, tx, ty, stats) {
@@ -154,7 +154,7 @@
       hp: 100, maxHp: 100, energy: 100, hunger: 100,
       lv: 1, xp: 0, statPts: 0, str: stats.str, agi: stats.agi, int: stats.int,
       jobBuildingId: null, equip: { main: null, armor: null, util: null },
-      state: 'idle', forceDefend: false, poisoned: 0,
+      state: 'idle', forceDefend: false, poisoned: 0, carrying: null,
       targetX: (tx + 0.5) * TILE, targetY: (ty + 0.5) * TILE,
       workTimer: 0, atkCd: 0, dead: false
     };
@@ -471,23 +471,91 @@
         return;
       }
 
-      // Idle villagers auto-build!
+      // Idle villagers: Gather/Haul materials to Blueprint, then Build!
       if (!jobB && unbuilt.length > 0) {
-        v.state = 'build';
         const tb = nearestBuilding(v, unbuilt);
         const bx = (tb.x + 0.5) * TILE, by = (tb.y + 0.5) * TILE;
-        if (dist(v.x, v.y, bx, by) > 28) moveToward(v, bx, by, dt);
-        else {
-          const toolB = v.equip.main && D.ITEMS[v.equip.main]?.job === 'builder' ? (1 + D.ITEMS[v.equip.main].bonus) : 0.75; // Bare hands slower!
-          tb.buildProg += (0.14 + v.str * 0.015) * toolB * dt;
-          v.energy = Math.max(0, v.energy - 2 * dt);
-          gainXp(v, 3 * dt);
-          if (tb.buildProg >= 1) {
-            tb.buildProg = 1; tb.built = true;
-            showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
+        const needed = tb.needed || {};
+        const delivered = tb.delivered || (tb.delivered = {});
+        const missingKey = Object.keys(needed).find(k => (delivered[k] || 0) < needed[k]);
+
+        // If carrying a resource -> deliver it to the Blueprint!
+        if (v.carrying) {
+          v.state = 'haul';
+          if (dist(v.x, v.y, bx, by) > 26) {
+            moveToward(v, bx, by, dt);
+          } else {
+            const k = v.carrying.key;
+            if (needed[k] && (delivered[k] || 0) < needed[k]) {
+              delivered[k] = (delivered[k] || 0) + v.carrying.amt;
+              tb.spent[k] = (tb.spent[k] || 0) + v.carrying.amt;
+            } else {
+              addResource(k, v.carrying.amt);
+            }
+            v.carrying = null;
           }
+          return;
         }
-        return;
+
+        // If Blueprint still needs materials -> go get them!
+        if (missingKey) {
+          v.state = 'haul';
+          // 1. Take from Village Storage if available
+          if ((state.inv[missingKey] || 0) >= 1) {
+            const store = nearestBuilding(v, state.buildings.filter(b => b.built && (b.type === 'warehouse' || b.type === 'tent' || b.type === 'bonfire')));
+            const sx = store ? (store.x + 0.5) * TILE : bx;
+            const sy = store ? (store.y + 0.5) * TILE : by;
+            if (store && dist(v.x, v.y, sx, sy) > 26) {
+              moveToward(v, sx, sy, dt);
+            } else {
+              const take = Math.min(2, Math.floor(state.inv[missingKey]), needed[missingKey] - (delivered[missingKey] || 0));
+              if (take >= 1) {
+                state.inv[missingKey] -= take;
+                v.carrying = { key: missingKey, amt: take };
+              }
+            }
+            return;
+          }
+          // 2. Otherwise, for raw wood (bare hands!), walk to nearest Forest Tree and forage!
+          if (missingKey === 'wood') {
+            const trees = state.map.props.filter(p => p.kind === 'tree');
+            let bestT = null, bestD = Infinity;
+            trees.forEach(p => {
+              const d = dist(v.x, v.y, (p.x + 0.5) * TILE, (p.y + 0.5) * TILE);
+              if (d < bestD) { bestD = d; bestT = p; }
+            });
+            if (bestT) {
+              const tx = (bestT.x + 0.5) * TILE, ty = (bestT.y + 0.5) * TILE;
+              if (dist(v.x, v.y, tx, ty) > 26) {
+                moveToward(v, tx, ty, dt);
+              } else {
+                v.workTimer += dt;
+                v.energy = Math.max(0, v.energy - 1.5 * dt);
+                if (v.workTimer >= 1.6) {
+                  v.workTimer = 0;
+                  v.carrying = { key: 'wood', amt: 2 };
+                  gainXp(v, 3);
+                }
+              }
+              return;
+            }
+          }
+        } else {
+          // All materials delivered -> Hammer & Construct Blueprint!
+          v.state = 'build';
+          if (dist(v.x, v.y, bx, by) > 28) moveToward(v, bx, by, dt);
+          else {
+            const toolB = v.equip.main && D.ITEMS[v.equip.main]?.job === 'builder' ? (1 + D.ITEMS[v.equip.main].bonus) : 0.75;
+            tb.buildProg += (0.16 + v.str * 0.015) * toolB * dt;
+            v.energy = Math.max(0, v.energy - 2 * dt);
+            gainXp(v, 3 * dt);
+            if (tb.buildProg >= 1) {
+              tb.buildProg = 1; tb.built = true;
+              showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
+            }
+          }
+          return;
+        }
       }
 
       // Hunter AI: Harvest Carcasses FIRST, then hunt daytime animals!
@@ -743,16 +811,19 @@
     const def = D.BUILDINGS[ghost.type];
     const cost = getCostForLevel(ghost.type, 1);
     const coinCost = def.coinCost || 0;
-    if (!canAfford(cost, coinCost)) { showToast('Material atau Koin tidak cukup!'); return; }
-    payCost(cost, coinCost);
+    if (coinCost > 0 && state.coins < coinCost) { showToast('Koin tidak cukup!'); return; }
+    if (coinCost > 0) state.coins -= coinCost;
+    const isInstant = def.isDecor;
     state.buildings.push({
       id: state.nextId++, type: ghost.type, x: ghost.tx, y: ghost.ty, lv: 1,
       hp: 120, maxHp: 120,
-      built: ghost.type === 'road' || def.isDecor,
-      buildProg: (ghost.type === 'road' || def.isDecor) ? 1 : 0,
-      spent: { ...cost }
+      built: isInstant,
+      buildProg: isInstant ? 1 : 0,
+      needed: isInstant ? {} : { ...cost },
+      delivered: {},
+      spent: {}
     });
-    showToast(`Mulai membangun ${def.name}! Warga bebas akan membantu.`);
+    showToast(`📐 Blueprint ${def.name} diletakkan! Warga akan mengangkut bahan & membangunnya.`);
     ghost = null; updatePlaceBar();
   };
   document.getElementById('cancelPlaceBtn').onclick = () => { ghost = null; updatePlaceBar(); };
@@ -789,8 +860,11 @@
     if (!state) return;
     let text = '', sub = '';
     if (!hasBuilt('bonfire')) {
+      const bp = state.buildings.find(b => b.type === 'bonfire');
       text = '1. Bangun Api Ungun (🔥)';
-      sub = `Tekan tombol 🪵 di kanan untuk pungut ranting (${Math.floor(state.inv.wood)}/8 Kayu), lalu klik Bangun.`;
+      sub = bp
+        ? `Warga sedang mencari & mengangkut kayu ke Blueprint Api Ungun (${bp.delivered?.wood || 0}/${bp.needed?.wood || 8})...`
+        : 'Klik 🏗️ Bangun → pilih Api Ungun → taruh Blueprint-nya di daratan!';
     } else if (!hasBuilt('tent')) {
       text = '2. Bangun Tenda Kecil (⛺)';
       sub = 'Basecamp awal untuk simpan barang, tidur, & makan sementara.';
@@ -900,7 +974,7 @@
       const cost = getCostForLevel(type, 1);
       const costStr = def.coinCost ? `🪙 ${def.coinCost}` : Object.entries(cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
       const capStr = def.maxCount >= 9999 ? '∞' : `${count}/${def.maxCount}`;
-      const ok = unlocked && count < def.maxCount && canAfford(cost, def.coinCost || 0);
+      const ok = unlocked && count < def.maxCount && (!def.coinCost || state.coins >= def.coinCost);
       const reqStr = !unlocked ? `🔒 Butuh: ${def.req.map(r => D.BUILDINGS[r].name).join(' + ')}` : '';
       html += `<div class="card ${unlocked ? '' : 'locked'}">
         <div class="row"><strong>${def.ico} ${def.name}</strong><span class="small">${capStr} • Lv ${def.maxLv}</span></div>
@@ -1121,10 +1195,6 @@
     state.callToArms = !state.callToArms;
     showToast(state.callToArms ? '⚔️ SIAGA DARURAT AKTIF!' : '🛡️ Siaga darurat dimatikan.');
     updateHUD();
-  };
-  document.getElementById('gatherBtn').onclick = () => {
-    addResource('wood', 2);
-    showToast('🪵 Memungut +2 Kayu/Ranting (tangan kosong)');
   };
   document.getElementById('questMinBtn').onclick = () => {
     questMinimized = !questMinimized;

@@ -248,32 +248,62 @@ window.TNS_RENDER = (() => {
     const bx = b.x * TILE, by = b.y * TILE;
     const cx = bx + TILE / 2, cy = by + TILE / 2;
 
+    // BLUEPRINT MODE (Unbuilt: translucent + dashed outline!)
+    if (!b.built) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.roundRect(bx + 4, by + 4, TILE - 8, TILE - 8, 8);
+      ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Semi-transparent silhouette icon
+      ctx.globalAlpha = 0.65;
+      ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(D.BUILDINGS[b.type].ico, cx, cy);
+      ctx.globalAlpha = 1;
+
+      // Material delivery progress bar (blue) + construction progress bar (green)
+      let totNeed = 0, totDel = 0;
+      if (b.needed) {
+        for (const [k, v] of Object.entries(b.needed)) {
+          totNeed += v;
+          totDel += Math.min(v, (b.delivered && b.delivered[k]) || 0);
+        }
+      }
+      const matPct = totNeed > 0 ? totDel / totNeed : 1;
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(bx + 4, by - 7, TILE - 8, 5);
+      ctx.fillStyle = matPct < 1 ? '#38bdf8' : '#22c55e';
+      ctx.fillRect(bx + 4, by - 7, (TILE - 8) * (matPct < 1 ? matPct : b.buildProg), 5);
+      ctx.restore();
+      return;
+    }
+
     // Ground shadow
     ctx.fillStyle = 'rgba(0,0,0,0.24)';
     ctx.beginPath(); ctx.ellipse(cx, by + TILE - 5, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
 
     if (b.type === 'bonfire') {
-      // Stone ring (Lv 2+) & logs
       if (b.lv >= 2) {
         ctx.fillStyle = '#94a3b8';
         ctx.beginPath(); ctx.arc(cx, cy + 4, 16, 0, Math.PI * 2); ctx.fill();
       }
       ctx.fillStyle = '#78350f';
       ctx.fillRect(cx - 11, cy + 2, 22, 6);
-      // Animated flame
       const fl = Math.sin(nowSec * 12) * 3;
       ctx.fillStyle = '#f97316';
       ctx.beginPath(); ctx.moveTo(cx - 10, cy + 4); ctx.quadraticCurveTo(cx, cy - 18 - fl, cx + 10, cy + 4); ctx.fill();
       ctx.fillStyle = '#fde047';
       ctx.beginPath(); ctx.moveTo(cx - 5, cy + 4); ctx.quadraticCurveTo(cx, cy - 10 - fl, cx + 5, cy + 4); ctx.fill();
     } else if (b.type === 'tent') {
-      // Triangular canvas tent
       ctx.fillStyle = b.lv >= 2 ? '#e2e8f0' : '#d6d3d1';
       ctx.beginPath(); ctx.moveTo(cx, by + 6); ctx.lineTo(bx + 6, by + TILE - 7); ctx.lineTo(bx + TILE - 6, by + TILE - 7); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#475569';
       ctx.beginPath(); ctx.moveTo(cx, by + 20); ctx.lineTo(cx - 6, by + TILE - 7); ctx.lineTo(cx + 6, by + TILE - 7); ctx.closePath(); ctx.fill();
     } else if (b.type === 'windmill') {
-      // Tower + spinning blades!
       ctx.fillStyle = '#cbd5e1';
       ctx.beginPath(); ctx.moveTo(cx - 10, by + TILE - 6); ctx.lineTo(cx - 6, by + 12); ctx.lineTo(cx + 6, by + 12); ctx.lineTo(cx + 10, by + TILE - 6); ctx.closePath(); ctx.fill();
       ctx.save(); ctx.translate(cx, by + 16); ctx.rotate(nowSec * 1.4);
@@ -285,24 +315,18 @@ window.TNS_RENDER = (() => {
       ctx.beginPath(); ctx.roundRect(bx + 3, by + 10, TILE - 6, TILE - 16, 4); ctx.fill();
       ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.5; ctx.stroke();
     } else {
-      // Illustrated pitched-roof medieval building evolving by level!
       const wallCol = b.lv >= 4 ? '#cbd5e1' : (b.lv >= 2 ? '#d97706' : '#a16207');
       const roofCol = b.lv >= 4 ? '#dc2626' : (b.lv >= 2 ? '#92400e' : '#65a30d');
-      ctx.globalAlpha = b.built ? 1 : 0.55;
-      // Walls
       ctx.fillStyle = wallCol;
       ctx.beginPath(); ctx.roundRect(bx + 8, by + 20, TILE - 16, TILE - 25, 4); ctx.fill();
-      // Pitched Roof
       ctx.fillStyle = roofCol;
       ctx.beginPath();
       ctx.moveTo(cx, by + 5);
       ctx.lineTo(bx + 4, by + 22);
       ctx.lineTo(bx + TILE - 4, by + 22);
       ctx.closePath(); ctx.fill();
-      // Icon emblem
       ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(D.BUILDINGS[b.type].ico, cx, cy + 7);
-      ctx.globalAlpha = 1;
     }
 
     // Level pill
@@ -310,33 +334,27 @@ window.TNS_RENDER = (() => {
     ctx.beginPath(); ctx.roundRect(bx + TILE - 20, by + 1, 19, 13, 4); ctx.fill();
     ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('L' + b.lv, bx + TILE - 10.5, by + 9);
-
-    if (!b.built) {
-      ctx.fillStyle = '#0f172a'; ctx.fillRect(bx + 4, by - 5, TILE - 8, 5);
-      ctx.fillStyle = '#22c55e'; ctx.fillRect(bx + 4, by - 5, (TILE - 8) * b.buildProg, 5);
-    }
   }
 
   function drawChibiVillager(ctx, v, nowSec, D) {
-    const bob = (v.state === 'work' || v.state === 'build' || v.state === 'fight') ? Math.sin(nowSec * 12 + v.id) * 2 : 0;
-    // Shadow
+    const bob = (v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight') ? Math.sin(nowSec * 12 + v.id) * 2 : 0;
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(v.x, v.y + 10, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
-    // Body / Tunic
     ctx.fillStyle = v.gender === 'M' ? '#2563eb' : '#db2777';
     ctx.beginPath(); ctx.roundRect(v.x - 6, v.y - 1 + bob, 12, 10, 4); ctx.fill();
-    // Head (chibi proportions)
     ctx.fillStyle = '#fde68a';
     ctx.beginPath(); ctx.arc(v.x, v.y - 6 + bob, 6.5, 0, Math.PI * 2); ctx.fill();
-    // Hair
     ctx.fillStyle = v.gender === 'M' ? '#1e293b' : '#78350f';
     ctx.beginPath(); ctx.arc(v.x, v.y - 8 + bob, 6.5, Math.PI, Math.PI * 2); ctx.fill();
-    // Equipped tool/weapon
     if (v.equip.main && D.ITEMS[v.equip.main]) {
       ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(D.ITEMS[v.equip.main].ico, v.x + 10, v.y - 2 + bob);
     }
-    // Name
+    // Show carried resource icon when hauling to blueprint!
+    if (v.carrying && D.RESOURCES[v.carrying.key]) {
+      ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(D.RESOURCES[v.carrying.key].ico, v.x, v.y - 17 + bob);
+    }
     ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(v.name, v.x, v.y + 18);
   }
