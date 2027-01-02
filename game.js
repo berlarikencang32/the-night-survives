@@ -148,7 +148,7 @@
     const startX = 44, startY = 58;
     const inv = {};
     Object.keys(D.RESOURCES).forEach(k => inv[k] = 0);
-    inv.wood = 4; inv.food = 10;
+    inv.wood = 0; inv.food = 0;
 
     const villagers = [
       makeVillager(1, 'Bima', 'M', startX - 2, startY, { str: 5, agi: 3, int: 2 }),
@@ -566,6 +566,19 @@
     return 100 / (hours * 10);
   }
 
+  function pickUniqueVillagerName(gender) {
+    const pool = gender === 'M' ? D.MALE_NAMES : D.FEMALE_NAMES;
+    const used = new Set((state.villagers || []).map(v => (v.name || '').trim().toLowerCase()));
+    if (state.pendingRecruit && state.pendingRecruit.name) used.add(state.pendingRecruit.name.trim().toLowerCase());
+    const avail = pool.filter(n => !used.has(n.toLowerCase()));
+    if (avail.length > 0) return avail[Math.floor(Math.random() * avail.length)];
+    // Fallback if all 35 names in gender pool are already used
+    const base = pool[Math.floor(Math.random() * pool.length)];
+    let idx = 2;
+    while (used.has(`${base} ${idx}`.toLowerCase())) idx++;
+    return `${base} ${idx}`;
+  }
+
   function onNewDay() {
     state.map.props.forEach(p => { p.amt = Math.min(100, p.amt + 50); });
     // Natural Tree regrowth on empty land tiles (Rocks NEVER respawn!)
@@ -592,8 +605,7 @@
     const recruitChance = state.day === 2 ? 1.0 : Math.min(0.98, (isVillageStruggling() ? 0.90 : 0.60) + lostBoost);
     if (alive < getPopCap() && !state.pendingRecruit && Math.random() < recruitChance) {
       const gender = Math.random() < 0.5 ? 'M' : 'F';
-      const pool = gender === 'M' ? D.MALE_NAMES : D.FEMALE_NAMES;
-      const name = pool[Math.floor(Math.random() * pool.length)];
+      const name = pickUniqueVillagerName(gender);
       const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 44, y: 58 };
       state.pendingRecruit = {
         name, gender,
@@ -2093,10 +2105,11 @@
     const hrs = Math.floor((state.timeInDay / D.DAY_SECONDS) * 24 + 6) % 24;
     const mins = Math.floor(((state.timeInDay / D.DAY_SECONDS) * 24 * 60) % 60);
     document.getElementById('clockBadge').textContent = `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
-    document.getElementById('popBadge').textContent = `👥 ${state.villagers.filter(v => !v.dead).length}/${getPopCap()}`;
+    document.getElementById('popBadge').textContent = `👥 ${state.villagers.filter(v => !v.dead).length}`;
     document.getElementById('coinBadge').textContent = `🪙 ${state.coins}`;
     document.getElementById('callArmsBtn').classList.toggle('active', state.callToArms);
-    document.getElementById('bagAlert').style.display = (state.inv.food < 4 || getStorageUsed() >= getStorageCap() * 0.95) ? 'block' : 'none';
+    const lowFoodWarn = (hasBuilt('hunter') || hasBuilt('cookhouse')) && state.inv.food < 4;
+    document.getElementById('bagAlert').style.display = (lowFoodWarn || getStorageUsed() >= getStorageCap() * 0.95) ? 'block' : 'none';
 
     const vLvEl = document.getElementById('villageLvNum');
     const vRingEl = document.getElementById('villageLvRing') || document.getElementById('villageLvBtn');
@@ -2250,7 +2263,7 @@
       lines.push(`Penjaga: ${1 + b.lv} → ${1 + nextLv}`);
       lines.push(`Radius cahaya malam bertambah`);
     } else if (b.type === 'wall') {
-      lines.push(nextLv === 5 ? `Upgrade visual: Benteng Batu Bata` : (nextLv === 8 ? `Upgrade visual: Benteng Meteor` : `Ketahanan tembok meningkat`));
+      lines.push(nextLv === 4 ? `Upgrade visual: Benteng Batu Bata` : (nextLv === 8 ? `Upgrade visual: Benteng Meteor` : `Ketahanan tembok meningkat`));
     } else if (b.type === 'cookhouse') {
       const mNow = 1 + Math.floor((b.lv - 1) / 2), mNxt = 1 + Math.floor((nextLv - 1) / 2);
       if (mNxt > mNow) lines.push(`Hasil Daging/Ikan: ${mNow} → ${mNxt} makanan`);
@@ -2567,12 +2580,43 @@
   }
   window._openV = (vid) => openVillagerModal(vid);
 
+  window._renameV = (vid) => {
+    const v = state.villagers.find(x => x.id === vid);
+    if (!v) return;
+    const safeVal = String(v.name || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    openModal(`✏️ Ubah Nama Warga`, `<div class="card">
+      <div class="small" style="margin-bottom:8px;">Masukkan nama baru untuk <strong>${safeVal}</strong> (maks 18 karakter, tidak boleh sama dengan warga lain):</div>
+      <div class="row" style="gap:8px;">
+        <input type="text" id="renameVInput" value="${safeVal}" maxlength="18" style="flex:1;background:#1e293b;border:1px solid #475569;color:#fff;padding:7px 10px;border-radius:8px;font-size:13px;" />
+        <button class="btn btn-success" onclick="window._saveVName(${v.id})">Simpan</button>
+      </div>
+      <div style="margin-top:8px;text-align:right;"><button class="btn btn-sec" onclick="window._openV(${v.id})">Batal</button></div>
+    </div>`);
+  };
+  window._saveVName = (vid) => {
+    const v = state.villagers.find(x => x.id === vid);
+    if (!v) return;
+    const inp = document.getElementById('renameVInput');
+    const clean = (inp ? inp.value : '').trim().replace(/\s+/g, ' ').slice(0, 18);
+    if (!clean) { showToast('⚠️ Nama tidak boleh kosong.'); return; }
+    const dup = state.villagers.some(o => o.id !== vid && (o.name || '').trim().toLowerCase() === clean.toLowerCase());
+    if (dup) { showToast(`⚠️ Nama "${clean}" sudah dipakai warga lain!`); return; }
+    const oldName = v.name;
+    v.name = clean;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
+    showToast(`✏️ ${oldName} sekarang bernama ${v.name}!`);
+    openVillagerModal(vid);
+  };
+
   function openVillagerModal(vid) {
     const v = state.villagers.find(x => x.id === vid);
     if (!v) return;
     const jb = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId) : null;
     const hb = v.homeBuildingId ? state.buildings.find(b => b.id === v.homeBuildingId) : null;
-    let html = `<div style="margin-bottom:6px;"><button class="btn btn-sec" onclick="window._openVList()">← Daftar Penduduk</button></div>
+    let html = `<div class="row" style="margin-bottom:6px;">
+      <button class="btn btn-sec" onclick="window._openVList()">← Daftar Penduduk</button>
+      <button class="btn btn-sec" onclick="window._renameV(${v.id})">✏️ Ubah Nama</button>
+    </div>
     <div class="card">
       <div class="row"><strong>${v.gender==='M'?'👨':'👩'} ${v.name} (Lv ${v.lv})</strong><span class="tag">Poin Stat: ${v.statPts}</span></div>
       <div class="small" style="margin:5px 0;">❤️ ${Math.round(v.hp)}/${v.maxHp} | ⚡ ${Math.round(v.energy)}% | 🍖 ${Math.round(v.hunger)}%</div>

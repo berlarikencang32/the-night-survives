@@ -134,7 +134,7 @@ window.TNS_DATA = {
     wall: {
       name: 'Pagar / Tembok', ico: '🛡️', era: 3, maxLv: 10, maxCount: 150, workers: 0, reqVillageLv: 5,
       req: ['mine'], baseCost: { wood: 8, stone: 6 }, terrain: ['land', 'beach'],
-      desc: 'Menahan monster malam. Lv 5+ pakai Batu Bata jadi benteng kokoh.'
+      desc: 'Menahan monster malam. Lv 4+ pakai Batu Bata jadi benteng kokoh.'
     },
     watchtower: {
       name: 'Menara Jaga', ico: '🗼', era: 3, maxLv: 5, maxCount: 10, workers: 2, reqVillageLv: 5,
@@ -283,8 +283,18 @@ window.TNS_DATA = {
     100: { name: 'APEX METEOR TITAN (LAST BOSS)', hp: 4000, dmg: 65, spd: 44, col: '#ef4444', r: 30, coins: 1500, isLast: true, drops: { meteor: 12, raw_meat: 15 } }
   },
 
-  MALE_NAMES: ['Bima', 'Raka', 'Damar', 'Tegar', 'Bayu', 'Galih', 'Arga', 'Wira', 'Satria', 'Nanda'],
-  FEMALE_NAMES: ['Sari', 'Laras', 'Kira', 'Nadia', 'Tari', 'Dewi', 'Rani', 'Ayu', 'Sinta', 'Citra'],
+  MALE_NAMES: [
+    'Bima', 'Raka', 'Damar', 'Tegar', 'Bayu', 'Galih', 'Arga', 'Wira', 'Satria', 'Nanda',
+    'Bagas', 'Dimas', 'Fajar', 'Guntur', 'Hendra', 'Ilham', 'Jaka', 'Kurnia', 'Langit', 'Mahendra',
+    'Naufal', 'Oka', 'Pandu', 'Rendra', 'Surya', 'Taufik', 'Umar', 'Vino', 'Wahyu', 'Yuda',
+    'Zaki', 'Adit', 'Candra', 'Danu', 'Eko'
+  ],
+  FEMALE_NAMES: [
+    'Sari', 'Laras', 'Kira', 'Nadia', 'Tari', 'Dewi', 'Rani', 'Ayu', 'Sinta', 'Citra',
+    'Anggi', 'Bunga', 'Dina', 'Eka', 'Fitri', 'Gita', 'Hana', 'Indah', 'Jelita', 'Kartika',
+    'Lestari', 'Maya', 'Nisa', 'Olivia', 'Putri', 'Qori', 'Rika', 'Sekar', 'Tiara', 'Ulfa',
+    'Vina', 'Wulan', 'Yanti', 'Zahra', 'Melati'
+  ],
 
   // Village Level EXP thresholds (Lv 1 -> Lv 15)
   VILLAGE_LEVEL_EXP: [0, 60, 140, 260, 420, 620, 880, 1200, 1600, 2100, 2700, 3400, 4200, 5200, 6500],
