@@ -32,6 +32,14 @@ window.TNS_RENDER = (() => {
   loadAsset('warehouse', 'assets/spr_bld_warehouse.webp');
   loadAsset('well', 'assets/spr_bld_well.webp');
   loadAsset('fishing_dock', 'assets/spr_bld_fishing_dock.webp');
+  // Wave 2B hand-painted 2.5D building sprites
+  loadAsset('sawmill', 'assets/spr_bld_sawmill.webp');
+  loadAsset('mine', 'assets/spr_bld_mine.webp');
+  loadAsset('brick_kiln', 'assets/spr_bld_brick_kiln.webp');
+  loadAsset('workshop', 'assets/spr_bld_workshop.webp');
+  loadAsset('blacksmith', 'assets/spr_bld_blacksmith.webp');
+  loadAsset('windmill', 'assets/spr_bld_windmill.webp');
+  loadAsset('trade_port', 'assets/spr_bld_trade_port.webp');
 
   function getSize(type, D) {
     return (D.FOOTPRINTS && D.FOOTPRINTS[type]) || [2, 2];
@@ -1046,22 +1054,30 @@ window.TNS_RENDER = (() => {
     ctx.fillStyle = 'rgba(18, 22, 14, 0.30)';
     ctx.beginPath(); ctx.ellipse(cx + 3, cy + hVisual * 0.30, bw * 0.48, hVisual * 0.30, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Hand-painted 3/4 elevated 2.5D sprites (Wave 1) with live procedural VFX overlays!
+    // Hand-painted 3/4 elevated 2.5D sprites (Wave 1 + Wave 2B) with anti-overlap scales & live VFX!
     const bSpr = ASSETS[b.type];
     if (bSpr) {
       const cfg = {
-        bonfire:    { wMul: 1.02, yOff: 0.24 },
-        tent:       { wMul: 1.24, yOff: 0.38 },
-        woodcutter: { wMul: 1.28, yOff: 0.36 },
-        hunter:     { wMul: 1.24, yOff: 0.38 },
-        cookhouse:  { wMul: 1.22, yOff: 0.42 },
-        hut:        { wMul: 1.18, yOff: 0.40 },
-        watchtower: { wMul: 0.92, yOff: 0.44 },
-        warehouse:    { wMul: 1.24, yOff: 0.42 },
-        well:         { wMul: 1.00, yOff: 0.42 },
-        fishing_dock: { wMul: 1.48, yOff: 0.44 }
-      }[b.type] || { wMul: 1.15, yOff: 0.38 };
-      const lvScale = (b.type === 'hut' || b.type === 'tent' || b.type === 'warehouse') && b.lv >= 2 ? 1.06 : 1.0;
+        bonfire:      { wMul: 0.94, yOff: 0.24 },
+        tent:         { wMul: 0.98, yOff: 0.36 },
+        woodcutter:   { wMul: 1.00, yOff: 0.35 },
+        hunter:       { wMul: 0.98, yOff: 0.36 },
+        cookhouse:    { wMul: 0.98, yOff: 0.38 },
+        hut:          { wMul: 0.96, yOff: 0.38 },
+        watchtower:   { wMul: 0.88, yOff: 0.42 },
+        warehouse:    { wMul: 1.00, yOff: 0.38 },
+        well:         { wMul: 0.92, yOff: 0.38 },
+        fishing_dock: { wMul: 1.08, yOff: 0.42 },
+        // Wave 2B
+        sawmill:      { wMul: 1.02, yOff: 0.38 },
+        mine:         { wMul: 1.02, yOff: 0.38 },
+        brick_kiln:   { wMul: 0.96, yOff: 0.40 },
+        workshop:     { wMul: 1.00, yOff: 0.38 },
+        blacksmith:   { wMul: 1.00, yOff: 0.38 },
+        windmill:     { wMul: 0.92, yOff: 0.44 },
+        trade_port:   { wMul: 1.08, yOff: 0.42 }
+      }[b.type] || { wMul: 0.98, yOff: 0.38 };
+      const lvScale = (b.type === 'hut' || b.type === 'tent' || b.type === 'warehouse') && b.lv >= 2 ? 1.03 : 1.0;
       const dw = bw * cfg.wMul * lvScale;
       const dh = dw * (bSpr.height / Math.max(1, bSpr.width));
       const drawX = cx - dw / 2;
@@ -1071,7 +1087,13 @@ window.TNS_RENDER = (() => {
         const rp = (nowSec * 0.55 + b.id) % 1;
         ctx.strokeStyle = `rgba(220, 246, 250, ${((1 - rp) * 0.30).toFixed(2)})`;
         ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.ellipse(drawX + dw * 0.62, drawY + dh * 0.72, 16 + rp * 14, 7 + rp * 6, -0.25, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(drawX + dw * 0.62, drawY + dh * 0.72, 13 + rp * 11, 5.5 + rp * 4.5, -0.25, 0, Math.PI * 2); ctx.stroke();
+      } else if (b.type === 'trade_port') {
+        // Gentle water ripple around the moored merchant sailboat
+        const rp = (nowSec * 0.48 + b.id) % 1;
+        ctx.strokeStyle = `rgba(220, 246, 250, ${((1 - rp) * 0.32).toFixed(2)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(drawX + dw * 0.25, drawY + dh * 0.76, 14 + rp * 12, 6 + rp * 5, 0.22, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.drawImage(bSpr, drawX, drawY, dw, dh);
 
@@ -1080,13 +1102,11 @@ window.TNS_RENDER = (() => {
         const fx = drawX + dw * 0.50;
         const fy = drawY + dh * 0.50;
         const fl = Math.sin(nowSec * 12) * 3.0;
-        // Soft warm firelight pool over the painted stones & logs
         const glow = ctx.createRadialGradient(fx, fy - 4, 2, fx, fy - 4, dw * 0.36);
         glow.addColorStop(0, 'rgba(251, 146, 60, 0.42)');
         glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath(); ctx.arc(fx, fy - 4, dw * 0.36, 0, Math.PI * 2); ctx.fill();
-        // Layered flickering tongues of fire right on the crossed logs
         ctx.fillStyle = '#ea580c';
         ctx.beginPath();
         ctx.moveTo(fx - 10, fy + 3);
@@ -1107,7 +1127,6 @@ window.TNS_RENDER = (() => {
           }
         }
       } else if (b.type === 'cookhouse' && qParticles >= 0.4) {
-        // Chimney opening on top-right of painted cookhouse sprite
         const chX = drawX + dw * 0.66;
         const chY = drawY + dh * 0.14;
         for (let i = 0; i < 3; i++) {
@@ -1116,13 +1135,105 @@ window.TNS_RENDER = (() => {
           ctx.beginPath(); ctx.arc(chX + Math.sin(nowSec * 1.1 + i) * 6, chY - t * 28, 3.2 + t * 6, 0, Math.PI * 2); ctx.fill();
         }
       } else if (b.type === 'watchtower') {
-        // Warm flickering torch beside upper lookout post
         const tx = drawX + dw * 0.72, ty = drawY + dh * 0.46;
         const fl = Math.sin(nowSec * 11 + b.id) * 0.8;
         ctx.fillStyle = 'rgba(251, 146, 60, 0.35)';
         ctx.beginPath(); ctx.arc(tx, ty, 7 + fl, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fde047';
         ctx.beginPath(); ctx.arc(tx, ty, 2.8 + fl * 0.4, 0, Math.PI * 2); ctx.fill();
+      } else if (b.type === 'windmill') {
+        // Rotating 4-blade wooden sails mounted cleanly on the painted iron hub (0.34, 0.39)
+        const hx = drawX + dw * 0.34;
+        const hy = drawY + dh * 0.39;
+        const bladeLen = dw * 0.56;
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.scale(0.84, 1.0); // subtle 2.5D angle match to tower wall
+        ctx.rotate(nowSec * 1.15 + b.id * 0.7);
+        for (let i = 0; i < 4; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI) / 2);
+          // Wooden main spar
+          ctx.fillStyle = '#5c3c24';
+          ctx.fillRect(-1.5, -bladeLen, 3, bladeLen);
+          // Cream canvas sail sheet with timber cross-ribs
+          ctx.fillStyle = '#efe3c6';
+          ctx.strokeStyle = '#78512f';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.rect(1.5, -bladeLen + 2, bladeLen * 0.24, bladeLen * 0.74);
+          ctx.fill();
+          ctx.stroke();
+          for (let r = 1; r <= 3; r++) {
+            const ry = -bladeLen + 2 + (bladeLen * 0.74) * (r / 4);
+            ctx.beginPath();
+            ctx.moveTo(1.5, ry);
+            ctx.lineTo(1.5 + bladeLen * 0.24, ry);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // Dark iron center hub cap
+        ctx.fillStyle = '#334155';
+        ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath(); ctx.arc(-0.9, -0.9, 1.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (b.type === 'brick_kiln') {
+        // Warm pulsing oven mouth glow + top chimney smoke
+        const fx = drawX + dw * 0.31, fy = drawY + dh * 0.72;
+        const fl = Math.sin(nowSec * 9.5 + b.id) * 0.08;
+        const glow = ctx.createRadialGradient(fx, fy, 2, fx, fy, dw * 0.22);
+        glow.addColorStop(0, `rgba(251, 146, 60, ${(0.40 + fl).toFixed(2)})`);
+        glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(fx, fy, dw * 0.22, 0, Math.PI * 2); ctx.fill();
+        if (qParticles >= 0.4) {
+          const chX = drawX + dw * 0.50, chY = drawY + dh * 0.08;
+          for (let i = 0; i < 3; i++) {
+            const t = (nowSec * 0.46 + i * 0.33 + b.id) % 1;
+            ctx.fillStyle = `rgba(214, 211, 209, ${(1 - t) * 0.42})`;
+            ctx.beginPath(); ctx.arc(chX + Math.sin(nowSec * 1.2 + i) * 5, chY - t * 26, 3.0 + t * 5.8, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      } else if (b.type === 'blacksmith') {
+        // Warm forge hearth glow + rising chimney smoke
+        const fx = drawX + dw * 0.60, fy = drawY + dh * 0.56;
+        const fl = Math.sin(nowSec * 11 + b.id) * 0.09;
+        const glow = ctx.createRadialGradient(fx, fy, 2, fx, fy, dw * 0.21);
+        glow.addColorStop(0, `rgba(251, 146, 60, ${(0.44 + fl).toFixed(2)})`);
+        glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(fx, fy, dw * 0.21, 0, Math.PI * 2); ctx.fill();
+        if (qParticles >= 0.4) {
+          const chX = drawX + dw * 0.64, chY = drawY + dh * 0.09;
+          for (let i = 0; i < 3; i++) {
+            const t = (nowSec * 0.5 + i * 0.33 + b.id) % 1;
+            ctx.fillStyle = `rgba(203, 213, 225, ${(1 - t) * 0.38})`;
+            ctx.beginPath(); ctx.arc(chX + Math.sin(nowSec * 1.3 + i) * 5, chY - t * 25, 2.8 + t * 5.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      } else if (b.type === 'workshop' && qParticles >= 0.4) {
+        const chX = drawX + dw * 0.87, chY = drawY + dh * 0.28;
+        for (let i = 0; i < 2; i++) {
+          const t = (nowSec * 0.4 + i * 0.5 + b.id) % 1;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(1 - t) * 0.30})`;
+          ctx.beginPath(); ctx.arc(chX + Math.sin(nowSec + i) * 4, chY - t * 20, 2.4 + t * 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (b.type === 'sawmill' && qParticles >= 0.4) {
+        const chX = drawX + dw * 0.16, chY = drawY + dh * 0.27;
+        for (let i = 0; i < 2; i++) {
+          const t = (nowSec * 0.38 + i * 0.5 + b.id) % 1;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(1 - t) * 0.28})`;
+          ctx.beginPath(); ctx.arc(chX + Math.sin(nowSec + i) * 4, chY - t * 18, 2.2 + t * 4.2, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (b.type === 'mine') {
+        const lx = drawX + dw * 0.71, ly = drawY + dh * 0.42;
+        const fl = Math.sin(nowSec * 8.5 + b.id) * 0.7;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.30)';
+        ctx.beginPath(); ctx.arc(lx, ly, 6.5 + fl, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(lx, ly, 2.0, 0, Math.PI * 2); ctx.fill();
       }
     } else if (b.type === 'bonfire') {
       // Cozy stone-ring campfire with crossed logs & animated flame
@@ -1387,52 +1498,156 @@ window.TNS_RENDER = (() => {
     }
   }
 
+  const HAIR_COLORS = ['#231b15', '#3b2618', '#5e3b22', '#7a4f2b', '#4d3629', '#1e2024', '#8c6239'];
+  const TUNIC_M = ['#3d698c', '#4a6b4e', '#6f5c43', '#525f70', '#7a4c3d', '#3e6e68'];
+  const TUNIC_F = ['#8f5848', '#6e527a', '#4f7364', '#9c6e46', '#7d4a57', '#4a6a87'];
+  const PANTS_COLS = ['#3c342b', '#2e3844', '#4d4132', '#353c30', '#4a3d36'];
+  const SKIN_TONES = ['#ecc99c', '#e3ba8b', '#d9a777', '#f0d2ac'];
+  function vHash(id, salt) {
+    const s = Math.sin((id + 1) * 127.1 + salt * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
   function drawChibiVillager(ctx, v, vx, vy, nowSec, D, isCheering = false) {
+    const moving = v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight' || v.state === 'walk' || v.state === 'flee' || v.state === 'guard' || v.state === 'move';
     const working = v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight';
-    const cheerHop = isCheering ? -Math.abs(Math.sin(nowSec * 9 + v.id)) * 7 : 0;
-    const bob = (working ? Math.sin(nowSec * 12 + v.id) * 2 : 0) + cheerHop;
-    // Soft shadow
-    ctx.fillStyle = 'rgba(18, 22, 14, 0.32)';
-    ctx.beginPath(); ctx.ellipse(vx, vy + 4, 7.5, 2.8, 0, 0, Math.PI * 2); ctx.fill();
-    // Boots
-    ctx.fillStyle = '#3d2c1e';
-    ctx.fillRect(vx - 4, vy + 1 + bob * 0.4, 3, 3.5);
-    ctx.fillRect(vx + 1, vy + 1 + bob * 0.4, 3, 3.5);
-    // Backpack hint
-    ctx.fillStyle = '#78512f';
-    ctx.fillRect(vx - 7.5, vy - 7 + bob, 3, 7);
-    // Tunic matching survivor palette
-    ctx.fillStyle = v.gender === 'M' ? '#3d698c' : '#8f5848';
-    ctx.beginPath(); ctx.roundRect(vx - 5.5, vy - 8 + bob, 11, 10, 3); ctx.fill();
-    // Belt
-    ctx.fillStyle = '#47301e'; ctx.fillRect(vx - 5.5, vy - 1 + bob, 11, 1.8);
-    // Head
-    ctx.fillStyle = '#ecc99c';
-    ctx.beginPath(); ctx.arc(vx, vy - 13 + bob, 5.6, 0, Math.PI * 2); ctx.fill();
-    // Hair
-    ctx.fillStyle = v.gender === 'M' ? '#2c221b' : '#5e3c22';
-    ctx.beginPath(); ctx.arc(vx, vy - 14.5 + bob, 5.6, Math.PI, Math.PI * 2); ctx.fill();
+    const cheerHop = isCheering ? -Math.abs(Math.sin(nowSec * 9 + v.id)) * 6.5 : 0;
+    const stride = moving ? Math.sin(nowSec * 12 + v.id * 1.7) : 0;
+    const bob = (working ? Math.abs(stride) * -1.4 : (moving ? Math.abs(stride) * -0.9 : 0)) + cheerHop;
+
+    // Deterministic per-villager appearance (lightweight, zero save bloat)
+    const hairCol = HAIR_COLORS[Math.floor(vHash(v.id, 1) * HAIR_COLORS.length)];
+    const tunicPool = v.gender === 'M' ? TUNIC_M : TUNIC_F;
+    const tunicCol = tunicPool[Math.floor(vHash(v.id, 2) * tunicPool.length)];
+    const pantsCol = PANTS_COLS[Math.floor(vHash(v.id, 3) * PANTS_COLS.length)];
+    const skinCol = SKIN_TONES[Math.floor(vHash(v.id, 4) * SKIN_TONES.length)];
+    const hairStyle = Math.floor(vHash(v.id, 5) * 2); // 0 or 1
+
+    // Soft ground shadow
+    ctx.fillStyle = 'rgba(18, 22, 14, 0.30)';
+    ctx.beginPath(); ctx.ellipse(vx, vy + 4.5, 5.8, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Small leather backpack behind torso
+    ctx.fillStyle = '#6b4728';
+    ctx.beginPath(); ctx.roundRect(vx - 5.2, vy - 10.2 + bob, 2.5, 6.2, 1); ctx.fill();
+
+    // Slim animated legs & boots
+    const lOff = stride * 1.8;
+    const rOff = -stride * 1.8;
+    ctx.fillStyle = pantsCol;
+    ctx.fillRect(vx - 3.0, vy - 2.0 + bob * 0.4 + lOff * 0.35, 2.3, 4.6);
+    ctx.fillRect(vx + 0.7, vy - 2.0 + bob * 0.4 + rOff * 0.35, 2.3, 4.6);
+    ctx.fillStyle = '#2d2117';
+    ctx.fillRect(vx - 3.2, vy + 2.2 + bob * 0.25 + lOff * 0.35, 2.7, 2.1);
+    ctx.fillRect(vx + 0.6, vy + 2.2 + bob * 0.25 + rOff * 0.35, 2.7, 2.1);
+
+    // Back arm (raised when cheering)
+    const armSwing = isCheering ? -6.0 : -stride * 2.1;
+    ctx.strokeStyle = tunicCol;
+    ctx.lineWidth = 2.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(vx - 3.6, vy - 9.4 + bob);
+    ctx.lineTo(vx - 5.4, (isCheering ? vy - 15.8 : vy - 4.0 + armSwing * 0.65) + bob);
+    ctx.stroke();
+    ctx.fillStyle = skinCol;
+    ctx.beginPath(); ctx.arc(vx - 5.4, (isCheering ? vy - 16.0 : vy - 3.8 + armSwing * 0.65) + bob, 1.0, 0, Math.PI * 2); ctx.fill();
+
+    // Female long hair behind head/shoulders
+    if (v.gender === 'F') {
+      ctx.fillStyle = hairCol;
+      if (hairStyle === 0) {
+        // Shoulder-length loose hair
+        ctx.beginPath(); ctx.roundRect(vx - 4.3, vy - 16.2 + bob, 8.6, 7.6, [3, 3, 2, 2]); ctx.fill();
+      } else {
+        // Swaying ponytail behind right side
+        const sway = Math.sin(nowSec * 6 + v.id) * 1.1;
+        ctx.beginPath(); ctx.ellipse(vx - 4.1 + sway * 0.4, vy - 13.8 + bob, 1.8, 3.6, 0.35, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Slim torso / tunic (7.6x9.2px)
+    ctx.fillStyle = tunicCol;
+    ctx.beginPath(); ctx.roundRect(vx - 3.8, vy - 10.6 + bob, 7.6, 9.2, 2.2); ctx.fill();
+    // Subtle collar V-neck
+    ctx.fillStyle = skinCol;
+    ctx.beginPath(); ctx.moveTo(vx - 1.3, vy - 10.6 + bob); ctx.lineTo(vx + 1.3, vy - 10.6 + bob); ctx.lineTo(vx, vy - 8.6 + bob); ctx.closePath(); ctx.fill();
+    // Leather belt + tiny brass buckle
+    ctx.fillStyle = '#3f2a19';
+    ctx.fillRect(vx - 3.8, vy - 3.8 + bob, 7.6, 1.5);
+    ctx.fillStyle = '#d4a34a';
+    ctx.fillRect(vx - 0.8, vy - 3.9 + bob, 1.6, 1.7);
+
+    // Front arm (swinging or raised in victory / fighting)
+    const fHandY = isCheering ? vy - 16.0 : (v.state === 'fight' || v.state === 'build' ? vy - 6.8 + Math.sin(nowSec * 16 + v.id) * 2.2 : vy - 4.0 - armSwing * 0.65);
+    ctx.strokeStyle = tunicCol;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(vx + 3.6, vy - 9.4 + bob);
+    ctx.lineTo(vx + 5.4, fHandY + bob);
+    ctx.stroke();
+    ctx.fillStyle = skinCol;
+    ctx.beginPath(); ctx.arc(vx + 5.4, fHandY + bob, 1.0, 0, Math.PI * 2); ctx.fill();
+
+    // Slimmer head (r = 3.9)
+    const hy = vy - 14.8 + bob;
+    ctx.fillStyle = skinCol;
+    ctx.beginPath(); ctx.arc(vx, hy, 3.9, 0, Math.PI * 2); ctx.fill();
+
+    // Hair cap & bangs
+    ctx.fillStyle = hairCol;
+    ctx.beginPath(); ctx.arc(vx, hy - 0.7, 4.0, Math.PI * 0.96, Math.PI * 2.04); ctx.fill();
+    if (v.gender === 'M' && hairStyle === 1) {
+      // Messy short tuft
+      ctx.beginPath(); ctx.moveTo(vx - 2.2, hy - 3.6); ctx.lineTo(vx - 0.5, hy - 5.5); ctx.lineTo(vx + 1.4, hy - 3.8); ctx.closePath(); ctx.fill();
+    } else {
+      // Clean parted bang
+      ctx.fillRect(vx - 3.6, hy - 3.0, 3.2, 1.2);
+      ctx.fillRect(vx + 1.0, hy - 2.8, 2.4, 1.0);
+    }
+
+    // Expressive eyes & mouth
+    ctx.fillStyle = '#1f1610';
     if (isCheering) {
-      ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+      ctx.strokeStyle = '#1f1610'; ctx.lineWidth = 0.75;
+      ctx.beginPath(); ctx.arc(vx - 1.4, hy + 0.1, 0.85, Math.PI, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(vx + 1.4, hy + 0.1, 0.85, Math.PI, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath(); ctx.arc(vx, hy + 1.4, 1.0, 0, Math.PI); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(vx - 1.35, hy + 0.15, 0.68, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(vx + 1.35, hy + 0.15, 0.68, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#6b3e26'; ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      if (v.state === 'fight') {
+        ctx.moveTo(vx - 1.1, hy + 2.0); ctx.lineTo(vx + 1.1, hy + 2.0);
+      } else {
+        ctx.arc(vx, hy + 1.25, 1.05, 0.2, Math.PI - 0.2);
+      }
+      ctx.stroke();
+    }
+
+    if (isCheering) {
+      ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('🎉', vx, vy - 25 + bob);
     }
     if (v.equip.main && D.ITEMS[v.equip.main]) {
       const swing = (v.state === 'fight' || v.state === 'build') ? Math.sin(nowSec * 18 + v.id) * 0.5 : (isCheering ? -0.9 : 0);
-      ctx.save(); ctx.translate(vx + 9, vy - 7 + bob - (isCheering ? 5 : 0)); ctx.rotate(swing);
-      ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.save(); ctx.translate(vx + 7.2, (isCheering ? vy - 15.5 : vy - 6.8) + bob); ctx.rotate(swing);
+      ctx.font = '10.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(D.ITEMS[v.equip.main].ico, 0, 0); ctx.restore();
     }
     if (v.carrying && D.RESOURCES[v.carrying.key]) {
-      ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(D.RESOURCES[v.carrying.key].ico, vx, vy - 23 + bob);
+      ctx.font = '11.5px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(D.RESOURCES[v.carrying.key].ico, vx, vy - 24 + bob);
     } else if (!isCheering && v.statPts > 0) {
       const floatY = Math.sin(nowSec * 5) * 2;
       ctx.fillStyle = '#22c55e';
-      ctx.beginPath(); ctx.moveTo(vx, vy - 32 + floatY); ctx.lineTo(vx - 9, vy - 22 + floatY); ctx.lineTo(vx + 9, vy - 22 + floatY); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#052e16'; ctx.font = 'bold 6.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('EXP', vx, vy - 24 + floatY);
+      ctx.beginPath(); ctx.moveTo(vx, vy - 33 + floatY); ctx.lineTo(vx - 8.5, vy - 23.5 + floatY); ctx.lineTo(vx + 8.5, vy - 23.5 + floatY); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#052e16'; ctx.font = 'bold 6px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('EXP', vx, vy - 25.5 + floatY);
     }
-    ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 8.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 8.2px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(v.name, vx, vy + 12);
   }
 

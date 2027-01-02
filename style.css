@@ -101,6 +101,7 @@ html, body {
   cursor: pointer; display: flex; align-items: center; justify-content: center;
 }
 .zoom-btn:hover { border-color: var(--accent); color: var(--accent); }
+.zoom-btn.active { border-color: #f59e0b; background: rgba(245, 158, 11, 0.28); color: #fde68a; box-shadow: 0 0 12px rgba(245, 158, 11, 0.55); }
 
 /* Ghost Placement Confirm Bar (Clash of Clans style) */
 #placeBar {
@@ -159,6 +160,20 @@ html, body {
 .card.locked { opacity: 0.55; border-style: dashed; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 7px; flex-wrap: wrap; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.villager-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+@media (max-width: 430px) { .villager-grid { grid-template-columns: 1fr; } }
+.v-tabs { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+.v-tab {
+  background: rgba(30, 41, 59, 0.8); border: 1px solid rgba(148,163,184,0.22);
+  color: #cbd5e1; border-radius: 999px; padding: 4px 10px; font-size: 11px;
+  font-weight: 700; cursor: pointer;
+}
+.v-tab.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+.lv-up-badge {
+  display: inline-block; font-size: 9.5px; font-weight: 800; padding: 1px 6px;
+  border-radius: 999px; background: rgba(34, 197, 94, 0.24); color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
 .btn {
   background: var(--accent); color: #0f172a; border: none; border-radius: 8px;
   padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer;

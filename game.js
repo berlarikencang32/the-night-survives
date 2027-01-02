@@ -258,8 +258,12 @@
     if (add > 0) state.inv[k] = (state.inv[k] || 0) + add;
   }
   function getPopCap() {
-    let cap = 4;
-    state.buildings.forEach(b => { if (b.built && b.type === 'hut') cap += b.lv * 2; });
+    let cap = 3; // Base camp emergency space so Day 2 5th survivor fits with Tent Lv 1 (+2 = 5)
+    state.buildings.forEach(b => {
+      if (!b.built) return;
+      if (b.type === 'tent') cap += 1 + b.lv;        // 2 / 3 / 4
+      else if (b.type === 'hut') cap += 2 + b.lv * 2; // 4 / 6 / 8 / 10 / 12
+    });
     return cap;
   }
   function getCostForLevel(type, targetLv) {
@@ -1080,7 +1084,8 @@
           const tool = v.equip.main && D.ITEMS[v.equip.main]?.job === jobB.type ? D.ITEMS[v.equip.main] : null;
           const bareMult = tool ? (1 + tool.bonus) : 0.7; // Bare hands slower until Workshop tools crafted!
           const cart = v.equip.util && D.ITEMS[v.equip.util]?.carry ? D.ITEMS[v.equip.util].carry : 1;
-          const cycle = Math.max(2.0, (5.5 - jobB.lv * 0.4 - v.int * 0.1) / bareMult);
+          const baseCycle = Math.max(2.0, (5.5 - jobB.lv * 0.4 - v.int * 0.1) / bareMult);
+          const cycle = jobB.type === 'cookhouse' ? baseCycle * 1.35 : baseCycle;
           if (v.workTimer >= cycle) {
             v.workTimer = 0;
             produceFromBuilding(jobB, cart);
@@ -1131,10 +1136,10 @@
       case 'windmill': if (state.inv.wheat >= 2) { state.inv.wheat -= 2; addResource('flour', amt); } break;
       case 'weaver': if (state.inv.wool >= 2) { state.inv.wool -= 2; addResource('cloth', amt); } break;
       case 'cookhouse':
-        if (state.inv.flour >= 1) { state.inv.flour -= 1; addResource('food', 3 + b.lv); }
-        else if (state.inv.raw_meat >= 1) { state.inv.raw_meat -= 1; addResource('food', 2 + b.lv); }
-        else if (state.inv.raw_fish >= 1) { state.inv.raw_fish -= 1; addResource('food', 2 + b.lv); }
-        else if (state.inv.wheat >= 2) { state.inv.wheat -= 2; addResource('food', 2 + b.lv); }
+        if (state.inv.flour >= 1) { state.inv.flour -= 1; addResource('food', 2 + (b.lv >= 4 ? 1 : 0)); }
+        else if (state.inv.raw_meat >= 1) { state.inv.raw_meat -= 1; addResource('food', 1 + Math.floor((b.lv - 1) / 2)); }
+        else if (state.inv.raw_fish >= 1) { state.inv.raw_fish -= 1; addResource('food', 1 + Math.floor((b.lv - 1) / 2)); }
+        else if (state.inv.wheat >= 2) { state.inv.wheat -= 2; addResource('food', 1 + (b.lv >= 4 ? 1 : 0)); }
         break;
       case 'apothecary':
         addResource('herb', 1);
@@ -1594,6 +1599,7 @@
         state.rallyMode = false;
         if (!state.namedAfterTutorial && isNight()) state.tutorialRallyDone = true;
         showToast('🚩 Bendera Rally dipasang! Penjaga akan berkumpul di sana saat siaga.');
+        updateHUD();
         updateQuestBox();
         return;
       }
@@ -1984,6 +1990,11 @@
     document.getElementById('btnCraft').style.display = (hasBuilt('workshop') || hasBuilt('blacksmith')) ? 'flex' : 'none';
     document.getElementById('btnTrade').style.display = hasBuilt('trade_port') ? 'flex' : 'none';
     document.getElementById('coinBadge').style.display = (state.coins > 0 || hasBuilt('trade_port')) ? 'flex' : 'none';
+    const rallyQuickBtn = document.getElementById('rallyQuickBtn');
+    if (rallyQuickBtn) {
+      rallyQuickBtn.style.display = hasBuilt('bonfire') ? 'flex' : 'none';
+      rallyQuickBtn.classList.toggle('active', !!state.rallyMode);
+    }
   }
 
   function openModal(title, html) {
@@ -2148,7 +2159,7 @@
 
     // Manual Resident Assignment for Tent & Hut!
     if ((b.type === 'tent' || b.type === 'hut') && b.built) {
-      const maxRes = b.type === 'tent' ? 4 : (b.lv * 2);
+      const maxRes = b.type === 'tent' ? (1 + b.lv) : (2 + b.lv * 2);
       const residents = state.villagers.filter(v => !v.dead && v.homeBuildingId === b.id);
       const others = state.villagers.filter(v => !v.dead && !v.homeBuildingId);
       html += `<div class="card"><strong>🏠 Penghuni (${residents.length}/${maxRes})</strong>`;
@@ -2212,27 +2223,90 @@
     openBuildingModal(reopen);
   };
 
-  // VILLAGERS & CHARACTER SHEET
+  // VILLAGERS & CHARACTER SHEET (v2.4: 2-col grid, filter tabs, LV UP badge, Lepas Tugas)
+  let villagerListFilter = 'all';
+  window._vFilter = (f) => { villagerListFilter = f; openVillagersListModal(); };
+  window._openVList = () => openVillagersListModal();
+  window._unJob = (vid) => {
+    const v = state.villagers.find(x => x.id === vid);
+    if (v && v.jobBuildingId) {
+      const jb = state.buildings.find(b => b.id === v.jobBuildingId);
+      v.jobBuildingId = null;
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
+      showToast(`🔨 ${v.name} dilepas dari ${jb ? D.BUILDINGS[jb.type].name : 'tugas'}.`);
+      updateQuestBox();
+    }
+    openVillagerModal(vid);
+  };
+
   function openVillagersListModal() {
-    let html = '';
-    state.villagers.filter(v => !v.dead).forEach(v => {
-      const jb = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId) : null;
-      html += `<div class="card row" style="cursor:pointer;" onclick="window._openV(${v.id})">
-        <div><strong>${v.gender==='M'?'👨':'👩'} ${v.name}</strong> <span class="tag">Lv ${v.lv}</span>
-          <div class="small">${jb ? D.BUILDINGS[jb.type].ico + ' ' + D.BUILDINGS[jb.type].name : '🔨 Pembangun Bebas'} • ${v.state.toUpperCase()}</div></div>
-        <div class="small">❤️${Math.round(v.hp)} ⚡${Math.round(v.energy)} 🍖${Math.round(v.hunger)}</div>
-      </div>`;
+    const alive = state.villagers.filter(v => !v.dead);
+    const cntFree = alive.filter(v => !v.jobBuildingId).length;
+    const cntWork = alive.filter(v => !!v.jobBuildingId).length;
+    const cntLvUp = alive.filter(v => v.statPts > 0).length;
+    const cntHome = alive.filter(v => !v.homeBuildingId).length;
+
+    let list = alive.slice();
+    if (villagerListFilter === 'free') list = list.filter(v => !v.jobBuildingId);
+    else if (villagerListFilter === 'work') list = list.filter(v => !!v.jobBuildingId);
+    else if (villagerListFilter === 'lvup') list = list.filter(v => v.statPts > 0);
+
+    // Always auto-sort villagers with statPts > 0 to the top!
+    // In 'home' tab, sort homeless villagers right after lvUp so players immediately spot who needs a bed.
+    list.sort((a, b) => {
+      if ((b.statPts > 0 ? 1 : 0) !== (a.statPts > 0 ? 1 : 0)) return (b.statPts > 0 ? 1 : 0) - (a.statPts > 0 ? 1 : 0);
+      if (villagerListFilter === 'home' && (!!a.homeBuildingId !== !!b.homeBuildingId)) return a.homeBuildingId ? 1 : -1;
+      return a.id - b.id;
     });
-    openModal('👥 Daftar Penduduk', html);
+
+    const tabs = [
+      ['all', `Semua (${alive.length})`],
+      ['free', `Bebas (${cntFree})`],
+      ['work', `Bekerja (${cntWork})`],
+      ['lvup', `Lv Up▲ (${cntLvUp})`],
+      ['home', `Rumah${cntHome > 0 ? ` (${cntHome}⚠️)` : ''}`]
+    ];
+    let html = `<div class="v-tabs">${tabs.map(([k, lbl]) =>
+      `<button class="v-tab ${villagerListFilter === k ? 'active' : ''}" onclick="window._vFilter('${k}')">${lbl}</button>`
+    ).join('')}</div>`;
+
+    if (list.length === 0) {
+      html += `<div class="card small" style="text-align:center;padding:16px;">Tidak ada penduduk di kategori ini.</div>`;
+    } else {
+      html += `<div class="villager-grid">`;
+      list.forEach(v => {
+        const jb = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId) : null;
+        const hb = v.homeBuildingId ? state.buildings.find(b => b.id === v.homeBuildingId) : null;
+        const subLine = villagerListFilter === 'home'
+          ? (hb ? `🏠 ${D.BUILDINGS[hb.type].name}` : `<span style="color:#fbbf24;">⚠️ Belum punya rumah</span>`)
+          : (jb ? `${D.BUILDINGS[jb.type].ico} ${D.BUILDINGS[jb.type].name}` : '🔨 Bebas');
+        const lvBadge = v.statPts > 0 ? ` <span class="lv-up-badge">▲ +${v.statPts}</span>` : '';
+        const borderStyle = v.statPts > 0 ? 'border-color:rgba(74,222,128,0.55);' : '';
+        html += `<div class="card" style="cursor:pointer;padding:8px 9px;${borderStyle}" onclick="window._openV(${v.id})">
+          <div class="row" style="gap:4px;flex-wrap:nowrap;">
+            <strong style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.gender==='M'?'👨':'👩'} ${v.name}</strong>
+            <span style="display:flex;gap:3px;align-items:center;flex-shrink:0;"><span class="tag">Lv ${v.lv}</span>${lvBadge}</span>
+          </div>
+          <div class="small" style="margin-top:3px;">${subLine} • ${hb ? '🏠' : '⚠️'}</div>
+          <div class="small" style="margin-top:3px;font-size:10px;">❤️${Math.round(v.hp)} ⚡${Math.round(v.energy)} 🍖${Math.round(v.hunger)}</div>
+        </div>`;
+      });
+      html += `</div>`;
+    }
+    openModal(`👥 Daftar Penduduk (${alive.length}/${getPopCap()})`, html);
   }
   window._openV = (vid) => openVillagerModal(vid);
 
   function openVillagerModal(vid) {
     const v = state.villagers.find(x => x.id === vid);
     if (!v) return;
-    let html = `<div class="card">
+    const jb = v.jobBuildingId ? state.buildings.find(b => b.id === v.jobBuildingId) : null;
+    const hb = v.homeBuildingId ? state.buildings.find(b => b.id === v.homeBuildingId) : null;
+    let html = `<div style="margin-bottom:6px;"><button class="btn btn-sec" onclick="window._openVList()">← Daftar Penduduk</button></div>
+    <div class="card">
       <div class="row"><strong>${v.gender==='M'?'👨':'👩'} ${v.name} (Lv ${v.lv})</strong><span class="tag">Poin Stat: ${v.statPts}</span></div>
       <div class="small" style="margin:5px 0;">❤️ ${Math.round(v.hp)}/${v.maxHp} | ⚡ ${Math.round(v.energy)}% | 🍖 ${Math.round(v.hunger)}%</div>
+      <div class="small" style="margin:3px 0;">Tugas: <strong>${jb ? D.BUILDINGS[jb.type].ico + ' ' + D.BUILDINGS[jb.type].name : '🔨 Pembangun Bebas'}</strong> • Rumah: <strong>${hb ? '🏠 ' + D.BUILDINGS[hb.type].name : '⚠️ Belum ada'}</strong></div>
       <div class="row" style="margin-top:7px;">
         <button class="btn btn-sec" ${v.statPts>0?'':'disabled'} onclick="window._stat(${v.id},'str')">STR ${v.str} (+)</button>
         <button class="btn btn-sec" ${v.statPts>0?'':'disabled'} onclick="window._stat(${v.id},'agi')">AGI ${v.agi} (+)</button>
@@ -2240,6 +2314,7 @@
       </div>
       <div class="row" style="margin-top:8px;">
         <button class="btn ${v.forceDefend?'btn-danger':'btn-sec'}" onclick="window._tDef(${v.id})">${v.forceDefend?'⚔️ Paksa Bertahan: AKTIF':'🛡️ Paksa Bertahan (Darurat)'}</button>
+        ${jb ? `<button class="btn btn-sec" onclick="window._unJob(${v.id})">🔓 Lepas Tugas</button>` : ''}
       </div>
     </div>`;
     ['main', 'armor', 'util'].forEach(slot => {
@@ -2435,6 +2510,7 @@
     state.rallyMode = true;
     if (window.TNS_AUDIO) window.TNS_AUDIO.play('rally');
     showToast('🚩 Ketuk lokasi di peta untuk memasang Bendera Rally!');
+    updateHUD();
     updateQuestBox();
   };
   window._prioRepairWalls = () => {
@@ -2478,6 +2554,19 @@
   document.getElementById('btnVillagers').onclick = openVillagersListModal;
   document.getElementById('btnCraft').onclick = openCraftModal;
   document.getElementById('btnTrade').onclick = openTradeModal;
+  const rallyQEl = document.getElementById('rallyQuickBtn');
+  if (rallyQEl) rallyQEl.onclick = () => {
+    if (!state || !hasBuilt('bonfire')) return;
+    if (state.rallyMode) {
+      state.rallyMode = false;
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
+      showToast('Mode Bendera Rally dibatalkan.');
+      updateHUD();
+      updateQuestBox();
+    } else {
+      window._startRally();
+    }
+  };
   document.getElementById('centerBtn').onclick = () => {
     const bf = state?.buildings.find(b => b.type === 'bonfire');
     cam.x = ((bf ? bf.x : 22) + 0.5) * TILE;
