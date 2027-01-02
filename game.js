@@ -1723,11 +1723,14 @@
     document.getElementById('questMinBtn').textContent = qb.classList.contains('expanded') ? '−' : '+';
   };
   document.getElementById('profileBtn').onclick = openProfileModal;
-  document.getElementById('villageLvBtn').onclick = () => {
-    const vlv = state.villageLv || 1, vxp = state.villageXp || 0, need = vlv * 100;
-    openModal(`⭐ Level Desa — Lv ${vlv}/20`, `<div class="card">
+  const vLvBtnEl = document.getElementById('villageLvRing') || document.getElementById('villageLvBtn');
+  if (vLvBtnEl) vLvBtnEl.onclick = () => {
+    if (!state) return;
+    const vlv = state.villageLv || 1, vxp = state.villageXp || 0;
+    const need = (D.VILLAGE_LEVEL_EXP && D.VILLAGE_LEVEL_EXP[Math.min(D.VILLAGE_LEVEL_EXP.length - 1, vlv)]) || (vlv * 100);
+    openModal(`⭐ Level Desa — Lv ${vlv}/15`, `<div class="card">
       <div class="row"><strong>EXP Desa</strong><span>${vxp} / ${need}</span></div>
-      <div class="bar-wrap" style="margin-top:6px;"><div class="bar-fill" style="width:${Math.min(100, vxp/need*100)}%;background:#22c55e;"></div></div>
+      <div class="bar-wrap" style="margin-top:6px;"><div class="bar-fill" style="width:${Math.min(100, vxp/Math.max(1, need)*100)}%;background:#22c55e;"></div></div>
       <div class="small" style="margin-top:8px;">Dapatkan EXP dari membangun bangunan, upgrade, membuka Jembatan, & mengalahkan monster. Naikkan Level Desa untuk memperbesar kuota maksimal bangunan!</div>
     </div>`);
   };
