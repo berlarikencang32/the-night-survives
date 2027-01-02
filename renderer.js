@@ -122,12 +122,13 @@ window.TNS_RENDER = (() => {
             ctx.beginPath(); ctx.arc(px + 12, py + 12, 1.5, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'beach') {
-          // Warm coastal sand with soft dunes & subtle shading
-          ctx.fillStyle = n > 0.66 ? '#ceb486' : (n < 0.26 ? '#b99d6e' : '#c5aa7d');
+          // Smooth warm coastal sand with gentle horizontal dune bands (no blocky squares)
+          const dune = Math.sin(x * 0.28 + y * 0.45) * 0.5 + 0.5;
+          ctx.fillStyle = dune > 0.62 ? '#cdb284' : '#c3a779';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          if (n > 0.74) {
-            ctx.fillStyle = 'rgba(232, 214, 178, 0.28)';
-            ctx.beginPath(); ctx.ellipse(px + 12, py + 9, 13, 5, -0.1, 0, Math.PI * 2); ctx.fill();
+          if (n > 0.58) {
+            ctx.fillStyle = 'rgba(232, 214, 178, 0.22)';
+            ctx.beginPath(); ctx.ellipse(px + TILE * 0.5, py + 11, TILE * 0.72, 5.5, -0.06, 0, Math.PI * 2); ctx.fill();
           }
           // Animated wet-sand darkening near ocean edge
           if (isWaterTile(x, y + 1)) {
@@ -335,16 +336,16 @@ window.TNS_RENDER = (() => {
     const vBottom = cam.y + H / (2 * zY) + pad;
     const inView = (x, y) => x >= vLeft && x <= vRight && y >= vTop && y <= vBottom;
 
-    // Northern cohesive connected mountain range (only ~6 broad overlapping massifs spanning the map!)
+    // Northern cohesive connected mountain range (slightly tilted for 2.5D depth!)
     const mSpr = ASSETS.mountain;
-    if (vTop < TILE * 10) {
+    if (vTop < TILE * 11) {
       const rangeDefs = [
-        { cx: 9,   w: 28, h: 10.5, flip: false, dy: 6.9 },
-        { cx: 28,  w: 32, h: 12.2, flip: true,  dy: 6.5 },
-        { cx: 50,  w: 34, h: 13.0, flip: false, dy: 6.8 },
-        { cx: 71,  w: 30, h: 11.4, flip: true,  dy: 6.6 },
-        { cx: 91,  w: 32, h: 12.6, flip: false, dy: 6.9 },
-        { cx: 108, w: 26, h: 10.2, flip: true,  dy: 6.7 }
+        { cx: 9,   w: 29, h: 9.0,  flip: false, dy: 7.4 },
+        { cx: 29,  w: 33, h: 10.2, flip: true,  dy: 7.1 },
+        { cx: 51,  w: 35, h: 11.0, flip: false, dy: 7.3 },
+        { cx: 72,  w: 31, h: 9.8,  flip: true,  dy: 7.1 },
+        { cx: 92,  w: 33, h: 10.5, flip: false, dy: 7.4 },
+        { cx: 109, w: 26, h: 8.8,  flip: true,  dy: 7.2 }
       ];
       rangeDefs.forEach((m, idx) => {
         const mx = m.cx * TILE;
@@ -352,30 +353,162 @@ window.TNS_RENDER = (() => {
         if (mx + mw * 0.6 < vLeft || mx - mw * 0.6 > vRight) return;
         const footY = m.dy * TILE * Y_SCALE;
         if (mSpr) {
-          const mh = mw * (mSpr.height / Math.max(1, mSpr.width));
+          // Slightly compressed vertically so mountain sits naturally in 2.5D perspective
+          const mh = mw * (mSpr.height / Math.max(1, mSpr.width)) * 0.78;
           ctx.save();
           ctx.translate(mx, footY);
           if (m.flip) ctx.scale(-1, 1);
-          // Slight soft blend shadow under massif base
-          const bg = ctx.createRadialGradient(0, -10, mw * 0.08, 0, -4, mw * 0.48);
-          bg.addColorStop(0, 'rgba(38, 48, 34, 0.35)');
+          const bg = ctx.createRadialGradient(0, -6, mw * 0.08, 0, 0, mw * 0.50);
+          bg.addColorStop(0, 'rgba(38, 48, 34, 0.36)');
           bg.addColorStop(1, 'rgba(38, 48, 34, 0)');
           ctx.fillStyle = bg;
-          ctx.beginPath(); ctx.ellipse(0, -2, mw * 0.48, 38, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.drawImage(mSpr, -mw / 2, -mh + 28, mw, mh);
+          ctx.beginPath(); ctx.ellipse(0, 2, mw * 0.50, 32, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.drawImage(mSpr, -mw / 2, -mh + 22, mw, mh);
           ctx.restore();
         } else {
-          // Smooth connected fallback massif before sprite finishes loading
           ctx.save();
           ctx.fillStyle = idx % 2 === 0 ? '#505b63' : '#5a656e';
           ctx.beginPath();
           ctx.moveTo(mx - mw * 0.52, footY);
-          ctx.quadraticCurveTo(mx - mw * 0.22, footY - m.h * TILE * 0.72, mx, footY - m.h * TILE * 0.85);
-          ctx.quadraticCurveTo(mx + mw * 0.24, footY - m.h * TILE * 0.68, mx + mw * 0.52, footY);
+          ctx.quadraticCurveTo(mx - mw * 0.22, footY - m.h * TILE * 0.65, mx, footY - m.h * TILE * 0.75);
+          ctx.quadraticCurveTo(mx + mw * 0.24, footY - m.h * TILE * 0.62, mx + mw * 0.52, footY);
           ctx.closePath(); ctx.fill();
           ctx.restore();
         }
       });
+
+      // Straight distant foothill pine treeline between mountain base & buildable north_cliff!
+      // Smaller pine trees, wide straight band, shallow depth for natural distance!
+      const bandTopY = 6.95 * TILE * Y_SCALE;
+      const bandGrad = ctx.createLinearGradient(0, bandTopY - 10, 0, bandTopY + 34);
+      bandGrad.addColorStop(0, 'rgba(42, 56, 32, 0.68)');
+      bandGrad.addColorStop(0.55, 'rgba(54, 70, 36, 0.42)');
+      bandGrad.addColorStop(1, 'rgba(72, 88, 46, 0)');
+      ctx.fillStyle = bandGrad;
+      ctx.fillRect(Math.max(0, vLeft), bandTopY - 10, Math.min(D.MAP_W * TILE, vRight) - Math.max(0, vLeft), 44);
+
+      const pineSpr = ASSETS.tree0;
+      const startTx = Math.max(0, Math.floor(vLeft / TILE));
+      const endTx = Math.min(D.MAP_W - 1, Math.ceil(vRight / TILE));
+      for (let row = 0; row < 2; row++) {
+        for (let tx = startTx; tx <= endTx; tx++) {
+          const n = hash(tx * 1.7 + row * 11.3, 91 + row * 17);
+          const wx = (tx + (row === 1 ? 0.55 : 0.15) + (n - 0.5) * 0.32) * TILE;
+          const wy = (6.85 + row * 0.62 + (n - 0.5) * 0.14) * TILE * Y_SCALE;
+          const sc = (row === 0 ? 0.46 : 0.56) + n * 0.16;
+          if (pineSpr) {
+            const th = 56 * sc;
+            const tw = th * (pineSpr.width / Math.max(1, pineSpr.height));
+            ctx.save();
+            ctx.globalAlpha = row === 0 ? 0.86 : 0.94;
+            ctx.drawImage(pineSpr, wx - tw / 2, wy - th + 6, tw, th);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = row === 0 ? '#2f452d' : '#3a5434';
+            ctx.beginPath();
+            ctx.moveTo(wx, wy - 30 * sc);
+            ctx.lineTo(wx - 11 * sc, wy);
+            ctx.lineTo(wx + 11 * sc, wy);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+      }
+    }
+
+    // Tall upright 2.5D cliff escarpment (rises ABOVE forest trees so it reads as high ground, NOT a ditch!)
+    if (vTop < TILE * 23 && vBottom > TILE * 15) {
+      const cliffTopY = 17.0 * TILE * Y_SCALE;   // High sunlit plateau rim
+      const cliffBotY = 21.3 * TILE * Y_SCALE;   // Ground line meeting forest canopy behind trees
+      const cliffH = cliffBotY - cliffTopY;      // ~99px visual height (towering above forest!)
+      const startTx = Math.max(0, Math.floor(vLeft / TILE) - 1);
+      const endTx = Math.min(D.MAP_W - 1, Math.ceil(vRight / TILE) + 1);
+      const cliffBridges = state.buildings.filter(b => b.type === 'bridge_cliff' && b.built);
+
+      // Soft ground shadow beneath cliff base
+      const shG = ctx.createLinearGradient(0, cliffBotY - 12, 0, cliffBotY + 14);
+      shG.addColorStop(0, 'rgba(18, 22, 18, 0.58)');
+      shG.addColorStop(1, 'rgba(18, 22, 18, 0)');
+      ctx.fillStyle = shG;
+      ctx.fillRect(startTx * TILE, cliffBotY - 12, (endTx - startTx + 1) * TILE, 26);
+
+      for (let tx = startTx; tx <= endTx; tx++) {
+        const px = tx * TILE;
+        const n = hash(tx, 19);
+        const isRiver = state.map.grid[21]?.[tx] === 'water' || state.map.grid[20]?.[tx] === 'water';
+        const onBridge = cliffBridges.some(b => {
+          const [bw] = getSize(b.type, D);
+          return tx >= b.x && tx < b.x + bw;
+        });
+
+        if (isRiver) {
+          // Dramatic tall waterfall plunging from top cliff rim down into river!
+          const wfG = ctx.createLinearGradient(px, cliffTopY, px, cliffBotY + 8);
+          wfG.addColorStop(0, '#72c5d8');
+          wfG.addColorStop(0.55, '#4c9fb3');
+          wfG.addColorStop(1, '#316d7e');
+          ctx.fillStyle = wfG;
+          ctx.fillRect(px, cliffTopY, TILE + 0.8, cliffH + 8);
+          // Animated falling white water streaks
+          for (let s = 0; s < 3; s++) {
+            const fy = ((nowSec * 92 + s * 34 + tx * 11) % (cliffH + 4));
+            ctx.fillStyle = 'rgba(235, 250, 255, 0.58)';
+            ctx.fillRect(px + 4 + s * 9 + (n - 0.5) * 3, cliffTopY + fy, 3.2, 18);
+          }
+          // Billowing mist at waterfall plunge pool
+          const mist = 0.42 + Math.sin(nowSec * 5 + tx) * 0.14;
+          ctx.fillStyle = `rgba(235, 250, 255, ${mist.toFixed(2)})`;
+          ctx.beginPath(); ctx.ellipse(px + TILE / 2, cliffBotY + 2, TILE * 0.78, 12, 0, 0, Math.PI * 2); ctx.fill();
+          continue;
+        }
+
+        // Tall stratified rock escarpment face
+        const faceG = ctx.createLinearGradient(0, cliffTopY, 0, cliffBotY);
+        faceG.addColorStop(0, n > 0.5 ? '#757b7e' : '#696f73');
+        faceG.addColorStop(0.32, '#555b60');
+        faceG.addColorStop(0.72, '#42484d');
+        faceG.addColorStop(1, '#2f3539');
+        ctx.fillStyle = faceG;
+        ctx.fillRect(px, cliffTopY, TILE + 0.8, cliffH);
+
+        // Chiseled vertical rock facet & highlight
+        if (n > 0.3) {
+          ctx.fillStyle = 'rgba(138, 146, 150, 0.28)';
+          ctx.beginPath();
+          ctx.moveTo(px + n * 8, cliffTopY + 8);
+          ctx.lineTo(px + TILE * 0.65, cliffTopY + 12);
+          ctx.lineTo(px + TILE * 0.52, cliffBotY - 10);
+          ctx.lineTo(px + n * 4, cliffBotY - 6);
+          ctx.closePath(); ctx.fill();
+        }
+        // Horizontal strata ledge lines
+        ctx.fillStyle = 'rgba(22, 26, 30, 0.35)';
+        ctx.fillRect(px, cliffTopY + cliffH * 0.30, TILE + 0.8, 3);
+        ctx.fillRect(px, cliffTopY + cliffH * 0.62, TILE + 0.8, 3.5);
+        // Deep vertical rock fissure
+        if (n > 0.42) {
+          ctx.fillStyle = 'rgba(20, 24, 28, 0.52)';
+          ctx.fillRect(px + 5 + n * 16, cliffTopY + 10, 2.5, cliffH - 18);
+        }
+        // Hanging moss & sunlit grassy upper plateau lip!
+        ctx.fillStyle = '#8b9396';
+        ctx.fillRect(px, cliffTopY - 2, TILE + 0.8, 7);
+        ctx.fillStyle = '#60743f';
+        ctx.beginPath(); ctx.ellipse(px + TILE / 2, cliffTopY - 2, TILE * 0.72, 6, 0, 0, Math.PI * 2); ctx.fill();
+        if (n > 0.45) {
+          // Cascading vine/moss tuft over rim
+          ctx.fillStyle = 'rgba(78, 102, 48, 0.82)';
+          ctx.beginPath(); ctx.ellipse(px + 10 + n * 10, cliffTopY + 10, 5.5, 11 + n * 6, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        if (onBridge) {
+          // Carved wooden/stone rampway ascending the tall cliff
+          ctx.fillStyle = '#9c7344';
+          ctx.fillRect(px + 3, cliffTopY, TILE - 6, cliffH + 2);
+          ctx.strokeStyle = '#4a321a'; ctx.lineWidth = 1.6;
+          for (let ry = cliffTopY + 8; ry < cliffBotY; ry += 10) {
+            ctx.beginPath(); ctx.moveTo(px + 4, ry); ctx.lineTo(px + TILE - 4, ry); ctx.stroke();
+          }
+        }
+      }
     }
 
     const drawList = [];
@@ -772,18 +905,33 @@ window.TNS_RENDER = (() => {
 
       // Live animated overlays matched to exact painted sprite anatomy
       if (b.type === 'bonfire') {
-        const fy = cy + hVisual * 0.01;
-        const fl = Math.sin(nowSec * 12) * 3.5;
+        const fx = drawX + dw * 0.50;
+        const fy = drawY + dh * 0.50;
+        const fl = Math.sin(nowSec * 12) * 3.0;
+        // Soft warm firelight pool over the painted stones & logs
+        const glow = ctx.createRadialGradient(fx, fy - 4, 2, fx, fy - 4, dw * 0.36);
+        glow.addColorStop(0, 'rgba(251, 146, 60, 0.42)');
+        glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(fx, fy - 4, dw * 0.36, 0, Math.PI * 2); ctx.fill();
+        // Layered flickering tongues of fire right on the crossed logs
         ctx.fillStyle = '#ea580c';
-        ctx.beginPath(); ctx.moveTo(cx - 10, fy + 4); ctx.quadraticCurveTo(cx - 2, fy - 22 - fl, cx + 10, fy + 4); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(fx - 10, fy + 3);
+        ctx.quadraticCurveTo(fx - 6, fy - 14 - fl, fx, fy - 24 - fl);
+        ctx.quadraticCurveTo(fx + 7, fy - 13 + fl * 0.4, fx + 10, fy + 3);
+        ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#facc15';
-        ctx.beginPath(); ctx.moveTo(cx - 5.5, fy + 4); ctx.quadraticCurveTo(cx, fy - 14 - fl, cx + 5.5, fy + 4); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(fx - 5.5, fy + 2);
+        ctx.quadraticCurveTo(fx, fy - 14 - fl * 0.8, fx + 5.5, fy + 2);
+        ctx.closePath(); ctx.fill();
         if (qParticles >= 0.4) {
           const nEmbers = qParticles >= 0.9 ? 6 : 3;
           for (let i = 0; i < nEmbers; i++) {
             const t = (nowSec * 0.85 + i * 0.33 + b.id) % 1;
             ctx.fillStyle = `rgba(253, 224, 71, ${(1 - t) * 0.92})`;
-            ctx.beginPath(); ctx.arc(cx + Math.sin(nowSec * 3.4 + i * 2.1) * (7 + t * 9), fy - 10 - t * 34, 2.0 * (1 - t * 0.4), 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(fx + Math.sin(nowSec * 3.4 + i * 2.1) * (6 + t * 8), fy - 10 - t * 32, 1.9 * (1 - t * 0.4), 0, Math.PI * 2); ctx.fill();
           }
         }
       } else if (b.type === 'cookhouse' && qParticles >= 0.4) {

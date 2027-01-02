@@ -1145,7 +1145,7 @@
       }
 
       if (dist(m.x, m.y, target.x, target.y) > 22) {
-        moveToward(m, target.x, target.y, dt, { spd, flying: !!m.flying });
+        moveToward(m, target.x, target.y, dt, { spd, flying: !!m.flying, allowFallback: false });
       } else if (m.atkCd <= 0) {
         m.atkCd = 1.25;
         const hitDmg = m.dmg * (inLight ? 0.8 : 1.0);
@@ -1189,7 +1189,7 @@
     });
   }
 
-  function isTileWalkable(tx, ty, goalBldId = null, isFlying = false) {
+  function isTileWalkable(tx, ty, goalBldId = null, isFlying = false, ignoreBlds = false) {
     if (tx < 1 || ty < 1 || tx >= MAP_W - 1 || ty >= MAP_H - 1) return false;
     if (isFlying) return true;
     const zone = state.map.zoneGrid[ty][tx];
@@ -1201,6 +1201,7 @@
       if (t === 'ocean' || t === 'water' || t === 'cliff' || t === 'mountain') return false;
     }
 
+    if (ignoreBlds) return true;
     // Cannot walk through buildings (except Roads, Bridges, & the destination building itself)
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
@@ -1218,10 +1219,10 @@
     return 1.0 / (1 + bonus); // Lower cost on Roads -> AI prefers Roads!
   }
 
-  function findPath(sx, sy, gx, gy, goalBldId = null, isFlying = false) {
+  function findPath(sx, sy, gx, gy, goalBldId = null, isFlying = false, ignoreBlds = false) {
     const stx = Math.floor(sx / TILE), sty = Math.floor(sy / TILE);
     const gtx = Math.floor(gx / TILE), gty = Math.floor(gy / TILE);
-    if (stx === gtx && sty === gty) return [{ x: gx, y: gy }];
+    if (stx === gtx && sty === gty) return { path: [{ x: gx, y: gy }], reached: true };
 
     const key = (x, y) => y * MAP_W + x;
     const open = [{ x: stx, y: sty, g: 0, f: Math.abs(gtx - stx) + Math.abs(gty - sty) }];
@@ -1229,8 +1230,9 @@
     const gScore = new Map([[key(stx, sty), 0]]);
     const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
     let steps = 0, bestNode = open[0], bestH = bestNode.f;
+    let reached = false;
 
-    while (open.length > 0 && steps < 420) {
+    while (open.length > 0 && steps < 680) {
       steps++;
       let bestIdx = 0;
       for (let i = 1; i < open.length; i++) if (open[i].f < open[bestIdx].f) bestIdx = i;
@@ -1238,11 +1240,11 @@
       const hCur = Math.abs(gtx - cur.x) + Math.abs(gty - cur.y);
       if (hCur < bestH) { bestH = hCur; bestNode = cur; }
 
-      if (cur.x === gtx && cur.y === gty) { bestNode = cur; break; }
+      if (cur.x === gtx && cur.y === gty) { bestNode = cur; reached = true; break; }
 
       for (const [dx, dy] of dirs) {
         const nx = cur.x + dx, ny = cur.y + dy;
-        if (!(nx === gtx && ny === gty) && !isTileWalkable(nx, ny, goalBldId, isFlying)) continue;
+        if (!(nx === gtx && ny === gty) && !isTileWalkable(nx, ny, goalBldId, isFlying, ignoreBlds)) continue;
         const nk = key(nx, ny);
         const ng = cur.g + tileStepCost(nx, ny);
         if (ng < (gScore.get(nk) ?? Infinity)) {
@@ -1261,14 +1263,40 @@
       c = cameFrom.get(key(c.x, c.y));
     }
     path.reverse();
-    return path.length ? path : [{ x: gx, y: gy }];
+    return { path: path.length ? path : [{ x: gx, y: gy }], reached };
   }
 
   function moveToward(v, tx, ty, dt, opts = {}) {
     const isFlying = !!opts.flying;
+    const allowFallback = opts.allowFallback !== false; // Villagers/animals yes, monsters NO (walls block monsters!)
     const gtx = Math.floor(tx / TILE), gty = Math.floor(ty / TILE);
+
+    if (v._phaseTimer > 0) v._phaseTimer = Math.max(0, v._phaseTimer - dt);
+
+    // Stuck watchdog for villagers/animals: if no real progress for >0.9s, allow stepping through blocking buildings
+    if (allowFallback && !isFlying && dist(v.x, v.y, tx, ty) > 14) {
+      if (v._lastX === undefined) { v._lastX = v.x; v._lastY = v.y; v._stuckT = 0; }
+      if (dist(v.x, v.y, v._lastX, v._lastY) < 4) {
+        v._stuckT = (v._stuckT || 0) + dt;
+        if (v._stuckT > 0.9) {
+          v._phaseTimer = 1.8;
+          v._path = null;
+          v._stuckT = 0;
+        }
+      } else {
+        v._lastX = v.x; v._lastY = v.y; v._stuckT = 0;
+      }
+    }
+
+    const useIgnoreBlds = allowFallback && !isFlying && v._phaseTimer > 0;
     if (!v._path || !v._path.length || v._pGoal !== `${gtx},${gty}` || (v._pAge = (v._pAge || 0) + dt) > 1.8) {
-      v._path = findPath(v.x, v.y, tx, ty, opts.goalBldId || null, isFlying);
+      let res = findPath(v.x, v.y, tx, ty, opts.goalBldId || null, isFlying, useIgnoreBlds);
+      // If villager cannot route around buildings/walls at all, fall back to passing through buildings (never water/cliff!)
+      if (!res.reached && allowFallback && !isFlying && !useIgnoreBlds) {
+        const fb = findPath(v.x, v.y, tx, ty, opts.goalBldId || null, false, true);
+        if (fb.reached || fb.path.length > 0) { res = fb; v._phaseTimer = 1.5; }
+      }
+      v._path = res.path;
       v._pGoal = `${gtx},${gty}`;
       v._pAge = 0;
     }
@@ -1287,8 +1315,9 @@
       const ny = v.y + Math.sin(ang) * spd * dt;
       const curTx = Math.floor(v.x / TILE), curTy = Math.floor(v.y / TILE);
       const nextTx = Math.floor(nx / TILE), nextTy = Math.floor(ny / TILE);
-      const curBlocked = !isFlying && !isTileWalkable(curTx, curTy, opts.goalBldId || null, false);
-      if (isFlying || curBlocked || isTileWalkable(nextTx, nextTy, opts.goalBldId || null, false)) {
+      const ignoreNow = allowFallback && !isFlying && v._phaseTimer > 0;
+      const curBlocked = !isFlying && !isTileWalkable(curTx, curTy, opts.goalBldId || null, false, ignoreNow);
+      if (isFlying || curBlocked || isTileWalkable(nextTx, nextTy, opts.goalBldId || null, false, ignoreNow)) {
         v.x = nx; v.y = ny;
       } else {
         v._path = null; // Re-path around obstacle
