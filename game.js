@@ -314,6 +314,7 @@
     if (state.villageXp >= need) {
       state.villageXp -= need;
       state.villageLv = (state.villageLv || 1) + 1;
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('levelUp');
       showToast(`⭐ LEVEL DESA NAIK KE LV ${state.villageLv}! Kuota bangunan bertambah!`);
     }
   }
@@ -381,7 +382,14 @@
       state.nightSpawned = true;
       spawnNightWave();
       state.hadMonstersInWave = state.monsters.length > 0;
+      if (window.TNS_AUDIO) {
+        window.TNS_AUDIO.setMode('night');
+        window.TNS_AUDIO.play(D.BOSSES[state.day] ? 'boss' : 'nightStart');
+      }
       updateQuestBox();
+    }
+    if (prevNight && !isNight() && window.TNS_AUDIO) {
+      window.TNS_AUDIO.setMode('day');
     }
     if (!isNight() && state.monsters.length > 0) {
       // Regular monsters retreat/burn in sunlight; BOSSES stay until defeated!
@@ -392,12 +400,26 @@
       state.hadMonstersInWave = true;
     } else if (state.hadMonstersInWave) {
       state.hadMonstersInWave = false;
+      state.cheerTimer = 3.2; // Villagers cheer & raise weapons after victory!
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('cheer');
       if (state.callToArms) {
         state.callToArms = false;
         showToast('🛡️ Semua musuh dikalahkan! Mode Siaga otomatis nonaktif.');
       }
       if (state.rallyPoint) state.rallyPoint = null;
       updateHUD();
+    }
+    if (state.cheerTimer > 0) state.cheerTimer = Math.max(0, state.cheerTimer - simDt);
+
+    // Tick monster hit flashes & floating combat/reward texts
+    state.monsters.forEach(m => { if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - simDt * 5); });
+    if (state.floatingTexts && state.floatingTexts.length) {
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i];
+        ft.y -= 26 * simDt;
+        ft.life -= simDt;
+        if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+      }
     }
 
     // Tick Building Upgrades (not instant!)
@@ -409,6 +431,7 @@
           b.upgrading = false; b.upgradeProg = 0;
           b.lv += 1; b.maxHp = 120 + b.lv * 45; b.hp = b.maxHp;
           gainVillageXp(10 * b.lv);
+          if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
           showToast(`⬆️ ${D.BUILDINGS[b.type].name} selesai di-upgrade ke Lv ${b.lv}!`);
         }
       }
@@ -420,6 +443,7 @@
       cur.prog += simDt / cur.time;
       if (cur.prog >= 1) {
         state.eqStock[cur.itemKey] = (state.eqStock[cur.itemKey] || 0) + 1;
+        if (window.TNS_AUDIO) window.TNS_AUDIO.play('coin');
         showToast(`⚒️ Selesai membuat ${D.ITEMS[cur.itemKey].name}!`);
         state.craftQueue.shift();
       }
@@ -818,6 +842,7 @@
                 else { state.unlockedZones.south_peninsula = true; showToast('🏝️ Jembatan Selat selesai! Semenanjung Kuno TERBUKA!'); }
               } else {
                 gainVillageXp(tb.type === 'road' || tb.type === 'wall' ? 5 : 25);
+                if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
                 showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
               }
             }
@@ -956,8 +981,18 @@
     if (v.xp >= v.lv * 40) { v.xp -= v.lv * 40; v.lv += 1; v.statPts += 1; }
   }
 
+  function spawnFloatText(x, y, text, col = '#fde047') {
+    if (!state) return;
+    if (!state.floatingTexts) state.floatingTexts = [];
+    if (state.floatingTexts.length > 40) state.floatingTexts.shift();
+    state.floatingTexts.push({ x, y, text, col, life: 0.95, maxLife: 0.95 });
+  }
+
   function damageMonster(m, dmg, attacker) {
     m.hp -= dmg;
+    m.hitFlash = 1.0;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('hit');
+    spawnFloatText(m.x + (Math.random() - 0.5) * 10, m.y - m.r - 6, `-${Math.round(dmg)}`, '#fca5a5');
     if (attacker) gainXp(attacker, 6);
     if (m.hp <= 0) {
       // Leave Carcass on the ground for Hunter to harvest!
@@ -965,10 +1000,14 @@
       if (m.isBoss) state.bossesKilled = (state.bossesKilled || 0) + 1;
       gainVillageXp(m.isBoss ? 200 : 12);
       state.carcasses.push({ id: state.nextId++, x: m.x, y: m.y, col: m.col, drops: m.drops || { raw_meat: 2, leather_raw: 1 } });
-      state.coins += m.coins || 5;
+      const rewardCoins = m.coins || 5;
+      state.coins += rewardCoins;
+      spawnFloatText(m.x, m.y - 18, `+🪙${rewardCoins}`, '#fde047');
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play(m.isBoss ? 'levelUp' : 'coin');
       if (m.isLastBoss && !state.bossDefeated100) {
         state.bossDefeated100 = true;
         showToast('🏆 LAST BOSS HARI 100 KALAH! Fitur Pindah Bangunan Langsung (End-Game) TERBUKA!');
+        if (window.TNS_PLAY_ENDING) setTimeout(() => window.TNS_PLAY_ENDING(), 800);
       }
       state.monsters = state.monsters.filter(x => x.id !== m.id);
     }
@@ -1282,6 +1321,7 @@
       delivered: {},
       spent: {}
     });
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('place');
     showToast(`📐 Blueprint ${def.name} diletakkan!`);
     updateQuestBox();
 
@@ -1884,6 +1924,7 @@
   window._startRally = () => {
     closeModal();
     state.rallyMode = true;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('rally');
     showToast('🚩 Ketuk lokasi di peta untuk memasang Bendera Rally!');
     updateQuestBox();
   };
@@ -1897,6 +1938,7 @@
   };
   document.getElementById('callArmsBtn').onclick = () => {
     state.callToArms = !state.callToArms;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play(state.callToArms ? 'alert' : 'click');
     if (!state.namedAfterTutorial && state.tutorialRallyDone && isNight()) {
       state.tutorialAlertDone = true;
     }
@@ -1992,10 +2034,12 @@
   function applySettingsUI() {
     const optLang = document.getElementById('optLangBtn');
     const optQual = document.getElementById('optQualityBtn');
+    const optSnd = document.getElementById('optSoundBtn');
     const langLabel = (D.LANGUAGES && D.LANGUAGES[curLang]?.label) || curLang.toUpperCase();
     const qualLabel = (D.QUALITY_PRESETS && D.QUALITY_PRESETS[curQuality]?.label) || curQuality;
     if (optLang) optLang.innerHTML = `<span>${tr('lang', 'BAHASA')} : ${langLabel.toUpperCase()}</span>`;
     if (optQual) optQual.innerHTML = `<span>${tr('quality', 'GRAFIK')} : ${qualLabel.toUpperCase()}</span>`;
+    if (optSnd && window.TNS_AUDIO) optSnd.innerHTML = `<span>SUARA : ${window.TNS_AUDIO.isEnabled() ? 'ON' : 'OFF'}</span>`;
     const playBtn = document.getElementById('tsPlayBtn');
     const optBtn = document.getElementById('tsOptBtn');
     const skipBtn = document.getElementById('storySkipBtn');
@@ -2010,6 +2054,7 @@
     curLang = LANG_KEYS[(LANG_KEYS.indexOf(curLang) + 1) % LANG_KEYS.length];
     localStorage.setItem('tns_lang', curLang);
     window.TNS_LANG = curLang;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
     applySettingsUI();
   };
   const optQualBtn = document.getElementById('optQualityBtn');
@@ -2017,33 +2062,53 @@
     curQuality = QUAL_KEYS[(QUAL_KEYS.indexOf(curQuality) + 1) % QUAL_KEYS.length];
     localStorage.setItem('tns_quality', curQuality);
     window.TNS_QUALITY = D.QUALITY_PRESETS[curQuality];
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
     applySettingsUI();
     if (typeof resize === 'function') resize();
   };
+  const optSoundBtn = document.getElementById('optSoundBtn');
+  if (optSoundBtn) optSoundBtn.onclick = () => {
+    if (window.TNS_AUDIO) window.TNS_AUDIO.toggle();
+    applySettingsUI();
+  };
   applySettingsUI();
 
-  // ===== v1.1: Story Cutscene Player (Intro 5 Slides / Ending 3 Slides) =====
+  // ===== v1.2: Full-Bleed Illustrated Story Cutscene Player (Intro 5 Slides / Ending 3 Slides) =====
   function playStoryOverlay(kind, onDone) {
     const bank = kind === 'ending' ? D.ENDING_SLIDES : D.INTRO_SLIDES;
     const slides = (bank && (bank[curLang] || bank.id)) || [];
     const overlay = document.getElementById('storyOverlay');
+    const imgEl = document.getElementById('storyImg');
+    const artEl = document.getElementById('storyArt');
     if (!overlay || !slides.length) { if (onDone) onDone(); return; }
     let idx = 0;
     const finish = () => {
       overlay.style.display = 'none';
       overlay.onclick = null;
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
       if (onDone) onDone();
     };
     const renderSlide = () => {
       const s = slides[idx];
       overlay.style.background = s.bg || '#0f172a';
-      document.getElementById('storyArt').textContent = s.icon || '🔥';
+      if (imgEl && s.img) {
+        imgEl.style.display = 'block';
+        imgEl.style.animation = 'none';
+        void imgEl.offsetWidth; // restart Ken Burns pan cleanly
+        imgEl.src = s.img;
+        imgEl.style.animation = '';
+        if (artEl) artEl.style.display = 'none';
+      } else {
+        if (imgEl) imgEl.style.display = 'none';
+        if (artEl) { artEl.style.display = 'block'; artEl.textContent = s.icon || '🔥'; }
+      }
       document.getElementById('storyTitle').textContent = s.title || '';
       document.getElementById('storyText').textContent = s.text || '';
       document.getElementById('storyDots').innerHTML = slides.map((_, i) => `<span class="story-dot ${i === idx ? 'active' : ''}"></span>`).join('');
     };
     document.getElementById('storySkipBtn').onclick = (e) => { e.stopPropagation(); finish(); };
     overlay.onclick = () => {
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
       idx++;
       if (idx >= slides.length) finish();
       else renderSlide();

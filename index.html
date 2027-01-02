@@ -4,7 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>The Night Survives</title>
-<link rel="stylesheet" href="style.css?v=1.1.5" />
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+<link rel="stylesheet" href="style.css?v=1.2.0" />
 </head>
 <body>
 <canvas id="gameCanvas"></canvas>
@@ -46,7 +47,8 @@
     <div class="ts-slot-list">
       <button class="bf-slot" id="optLangBtn" type="button"><span>BAHASA : INDONESIA</span></button>
       <button class="bf-slot" id="optQualityBtn" type="button"><span>GRAFIK : SEDANG</span></button>
-      <div class="bf-slot" style="cursor:default;"><span>THE NIGHT SURVIVES v1.1</span></div>
+      <button class="bf-slot" id="optSoundBtn" type="button"><span>SUARA : ON</span></button>
+      <div class="bf-slot" style="cursor:default;"><span>THE NIGHT SURVIVES v1.2</span></div>
     </div>
     <button class="bf-back-btn" id="tsOptBack">KEMBALI</button>
   </div>
@@ -54,6 +56,8 @@
 
 <!-- Story Cutscene Overlay (Intro 5 Slides / Ending 3 Slides) -->
 <div id="storyOverlay" style="display:none;">
+  <img id="storyImg" class="story-bg-img" alt="" style="display:none;" />
+  <div class="story-scrim"></div>
   <button id="storySkipBtn" type="button">Skip</button>
   <div class="story-card">
     <div class="story-art" id="storyArt">☄️</div>
@@ -135,8 +139,9 @@
   </div>
 </div>
 
-<script src="data.js?v=1.1.5"></script>
-<script src="renderer.js?v=1.1.5"></script>
-<script src="game.js?v=1.1.5"></script>
+<script src="data.js?v=1.2.0"></script>
+<script src="audio.js?v=1.2.0"></script>
+<script src="renderer.js?v=1.2.0"></script>
+<script src="game.js?v=1.2.0"></script>
 </body>
 </html>

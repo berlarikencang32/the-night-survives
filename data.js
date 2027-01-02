@@ -369,31 +369,31 @@ window.TNS_DATA = {
 
   INTRO_SLIDES: {
     id: [
-      { title: 'Langit yang Retak', icon: '☄️', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'Semuanya bermula pada satu malam. Sebuah meteor jatuh dari langit, melepaskan kabut virus asing ke seluruh daratan.' },
-      { title: 'Dunia yang Bermutasi', icon: '🌿', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'Tumbuhan tumbuh jauh lebih cepat dari seharusnya. Sebagian berubah menjadi racun mematikan, sebagian lainnya justru menjadi obat berharga.' },
-      { title: 'Kutukan Malam & Kekebalan', icon: '🌑', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'Anehnya, virus itu tertidur saat terkena matahari — namun aktif dan mengamuk setiap malam. Tubuh manusia kebal dari infeksi langsung, tetapi tetap tak berdaya menghadapi gigitan buas hewan mutan dan racunnya.' },
-      { title: 'Pelarian Terakhir', icon: '🏃', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'Satu per satu desa runtuh. Di antara reruntuhan, empat penyintas berlari menembus fajar mencari tempat yang masih bisa dipertahankan.' },
-      { title: 'Ujung Daratan', icon: '🔥', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'Mereka tiba di ujung daratan yang dikelilingi pantai, sungai, danau, hutan, dan bukit — penghalang alami agar monster tak datang dari segala arah. Api unggun pertama pun dinyalakan. Malam akan segera kembali. Di sinilah mereka mencoba bertahan.' }
+      { title: 'Langit yang Retak', icon: '☄️', img: 'assets/intro_1_meteor.jpg', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'Semuanya bermula pada satu malam. Sebuah meteor jatuh dari langit, melepaskan kabut virus asing ke seluruh daratan.' },
+      { title: 'Dunia yang Bermutasi', icon: '🌿', img: 'assets/intro_2_mutation.jpg', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'Tumbuhan tumbuh jauh lebih cepat dari seharusnya. Sebagian berubah menjadi racun mematikan, sebagian lainnya justru menjadi obat berharga.' },
+      { title: 'Kutukan Malam & Kekebalan', icon: '🌑', img: 'assets/intro_3_night_curse.jpg', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'Anehnya, virus itu tertidur saat terkena matahari — namun aktif dan mengamuk setiap malam. Tubuh manusia kebal dari infeksi langsung, tetapi tetap tak berdaya menghadapi gigitan buas hewan mutan dan racunnya.' },
+      { title: 'Pelarian Terakhir', icon: '🏃', img: 'assets/intro_4_escape.jpg', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'Satu per satu desa runtuh. Di antara reruntuhan, empat penyintas berlari menembus fajar mencari tempat yang masih bisa dipertahankan.' },
+      { title: 'Ujung Daratan', icon: '🔥', img: 'assets/intro_5_shore.jpg', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'Mereka tiba di ujung daratan yang dikelilingi pantai, sungai, danau, hutan, dan bukit — penghalang alami agar monster tak datang dari segala arah. Api unggun pertama pun dinyalakan. Malam akan segera kembali. Di sinilah mereka mencoba bertahan.' }
     ],
     en: [
-      { title: 'The Cracked Sky', icon: '☄️', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'It all began on a single night. A meteor fell from the sky, releasing a strange viral mist across the land.' },
-      { title: 'A Mutated World', icon: '🌿', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'Plants grew far faster than they should. Some turned into deadly poison, while others became precious medicine.' },
-      { title: 'Curse of the Night', icon: '🌑', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'Strangely, the virus sleeps beneath the sun — yet awakens in fury every night. Humans are immune to direct infection, but vulnerable to savage bites and venom.' },
-      { title: 'The Last Escape', icon: '🏃', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'One by one, villages fell. Through the ruins, four survivors ran toward the dawn in search of a place worth defending.' },
-      { title: 'Edge of the Land', icon: '🔥', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'They reached the edge of the land surrounded by sea, rivers, lakes, forests, and hills — natural barriers against the horde. The first bonfire was lit. Night is coming back. Here, they try to survive.' }
+      { title: 'The Cracked Sky', icon: '☄️', img: 'assets/intro_1_meteor.jpg', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'It all began on a single night. A meteor fell from the sky, releasing a strange viral mist across the land.' },
+      { title: 'A Mutated World', icon: '🌿', img: 'assets/intro_2_mutation.jpg', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'Plants grew far faster than they should. Some turned into deadly poison, while others became precious medicine.' },
+      { title: 'Curse of the Night', icon: '🌑', img: 'assets/intro_3_night_curse.jpg', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'Strangely, the virus sleeps beneath the sun — yet awakens in fury every night. Humans are immune to direct infection, but vulnerable to savage bites and venom.' },
+      { title: 'The Last Escape', icon: '🏃', img: 'assets/intro_4_escape.jpg', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'One by one, villages fell. Through the ruins, four survivors ran toward the dawn in search of a place worth defending.' },
+      { title: 'Edge of the Land', icon: '🔥', img: 'assets/intro_5_shore.jpg', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'They reached the edge of the land surrounded by sea, rivers, lakes, forests, and hills — natural barriers against the horde. The first bonfire was lit. Night is coming back. Here, they try to survive.' }
     ]
   },
 
   ENDING_SLIDES: {
     id: [
-      { title: 'Runtuhnya Sang Titan', icon: '💥', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'Dengan suara gemuruh yang mengguncang daratan, Apex Meteor Titan akhirnya tumbang. Kabut gelap yang selama ini menyelimuti kamp perlahan terurai oleh cahaya Api Ungun.' },
-      { title: 'Fajar yang Sebenarnya', icon: '🌅', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'Untuk pertama kalinya dalam seratus malam, matahari terbit tanpa rasa takut. Apa yang dulu hanyalah empat penyintas di tepi pantai, kini telah menjadi benteng kehidupan.' },
-      { title: 'Babak Baru (End-Game)', icon: '🏰', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'Namun dunia di luar sana masih luas, dan sisa-sisa meteor belum sepenuhnya padam. Kini saatnya menata ulang kamp impianmu dan membuktikan seberapa lama desa ini mampu berdiri.' }
+      { title: 'Runtuhnya Sang Titan', icon: '💥', img: 'assets/ending_1_titan_fall.jpg', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'Dengan suara gemuruh yang mengguncang daratan, Apex Meteor Titan akhirnya tumbang. Kabut gelap yang selama ini menyelimuti kamp perlahan terurai oleh cahaya Api Ungun.' },
+      { title: 'Fajar yang Sebenarnya', icon: '🌅', img: 'assets/ending_2_true_dawn.jpg', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'Untuk pertama kalinya dalam seratus malam, matahari terbit tanpa rasa takut. Apa yang dulu hanyalah empat penyintas di tepi pantai, kini telah menjadi benteng kehidupan.' },
+      { title: 'Babak Baru (End-Game)', icon: '🏰', img: 'assets/ending_3_new_chapter.jpg', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'Namun dunia di luar sana masih luas, dan sisa-sisa meteor belum sepenuhnya padam. Kini saatnya menata ulang kamp impianmu dan membuktikan seberapa lama desa ini mampu berdiri.' }
     ],
     en: [
-      { title: 'Fall of the Titan', icon: '💥', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'With a roar that shook the earth, the Apex Meteor Titan finally fell. The dark mist slowly faded under the Bonfire light.' },
-      { title: 'The True Dawn', icon: '🌅', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'For the first time in a hundred nights, the sun rose without fear. Four survivors on a quiet shore had built a fortress of life.' },
-      { title: 'A New Chapter (End-Game)', icon: '🏰', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'The world beyond remains vast. Now reshape your camp and prove how long your village can endure.' }
+      { title: 'Fall of the Titan', icon: '💥', img: 'assets/ending_1_titan_fall.jpg', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'With a roar that shook the earth, the Apex Meteor Titan finally fell. The dark mist slowly faded under the Bonfire light.' },
+      { title: 'The True Dawn', icon: '🌅', img: 'assets/ending_2_true_dawn.jpg', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'For the first time in a hundred nights, the sun rose without fear. Four survivors on a quiet shore had built a fortress of life.' },
+      { title: 'A New Chapter (End-Game)', icon: '🏰', img: 'assets/ending_3_new_chapter.jpg', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'The world beyond remains vast. Now reshape your camp and prove how long your village can endure.' }
     ]
   }
 };

@@ -112,19 +112,22 @@ window.TNS_RENDER = (() => {
 
     // 2. (Bridges are now freely placed by the player as buildings!)
 
-    // 3. FOREST PROPS
+    const qParticles = (window.TNS_QUALITY && typeof window.TNS_QUALITY.particles === 'number') ? window.TNS_QUALITY.particles : 0.75;
+
+    // 3. FOREST PROPS (with subtle wind sway!)
     state.map.props.forEach(p => {
       if (p.x < minX - 1 || p.x > maxX + 1 || p.y < minY - 1 || p.y > maxY + 1) return;
       const cx = (p.x + 0.5) * TILE, cy = (p.y + 0.5) * TILE;
       if (p.kind === 'tree') {
+        const sway = qParticles >= 0.5 ? Math.sin(nowSec * 1.8 + p.x * 0.7 + p.y * 0.4) * 1.8 : 0;
         ctx.fillStyle = 'rgba(0,0,0,0.22)';
         ctx.beginPath(); ctx.ellipse(cx, cy + 12, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#78350f';
         ctx.fillRect(cx - 3.5, cy + 2, 7, 11);
         ctx.fillStyle = '#14532d';
-        ctx.beginPath(); ctx.arc(cx, cy - 3, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + sway, cy - 3, 13, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#16a34a';
-        ctx.beginPath(); ctx.arc(cx - 3, cy - 6, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx - 3 + sway * 1.15, cy - 6, 8, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'herb') {
         ctx.fillStyle = 'rgba(74, 222, 128, 0.35)';
         ctx.beginPath(); ctx.arc(cx, cy, 9 + Math.sin(nowSec * 3) * 1.5, 0, Math.PI * 2); ctx.fill();
@@ -176,11 +179,30 @@ window.TNS_RENDER = (() => {
       ctx.fillText('🥩', c.x, c.y - 7);
     });
 
-    // 6. MULTI-TILE ILLUSTRATED BUILDINGS
+    // 6. MULTI-TILE ILLUSTRATED BUILDINGS + EMBER/SMOKE PARTICLES
     state.buildings.filter(b => b.type !== 'road').forEach(b => {
       const [bw, bh] = getSize(b.type, D);
       if (b.x + bw < minX - 1 || b.x > maxX + 1 || b.y + bh < minY - 1 || b.y > maxY + 1) return;
       drawBuilding(ctx, b, nowSec, D);
+      if (b.built && qParticles >= 0.4) {
+        const cx = (b.x + bw / 2) * TILE, cy = (b.y + bh / 2) * TILE;
+        if (b.type === 'bonfire') {
+          const nEmbers = qParticles >= 0.9 ? 5 : 3;
+          for (let i = 0; i < nEmbers; i++) {
+            const t = (nowSec * 0.9 + i * 0.37 + b.id) % 1;
+            const ex = cx + Math.sin(nowSec * 3.5 + i * 2.1) * (8 + t * 8);
+            const ey = cy - 6 - t * 34;
+            ctx.fillStyle = `rgba(253, 224, 71, ${(1 - t) * 0.85})`;
+            ctx.beginPath(); ctx.arc(ex, ey, 2.2 * (1 - t * 0.5), 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (b.type === 'cookhouse' || b.type === 'smelter' || b.type === 'brick_kiln') {
+          for (let i = 0; i < 2; i++) {
+            const t = (nowSec * 0.45 + i * 0.5 + b.id) % 1;
+            ctx.fillStyle = `rgba(226, 232, 240, ${(1 - t) * 0.3})`;
+            ctx.beginPath(); ctx.arc(cx + Math.sin(nowSec + i) * 5, b.y * TILE + 2 - t * 22, 4 + t * 6, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
     });
 
     // 6B. RALLY FLAG
@@ -206,31 +228,34 @@ window.TNS_RENDER = (() => {
     // 7. DAYTIME ANIMALS
     (state.animals || []).forEach(a => {
       if (!inView(a.x, a.y)) return;
+      const hop = Math.abs(Math.sin(nowSec * 4 + a.id)) * 1.5;
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
       ctx.beginPath(); ctx.ellipse(a.x, a.y + 6, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = a.kind === 'deer' ? '#b45309' : '#e2e8f0';
-      ctx.beginPath(); ctx.ellipse(a.x, a.y, a.kind === 'deer' ? 9 : 5.5, a.kind === 'deer' ? 5.5 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(a.x + (a.kind === 'deer' ? 7 : 4.5), a.y - 3.5, a.kind === 'deer' ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(a.x, a.y - hop, a.kind === 'deer' ? 9 : 5.5, a.kind === 'deer' ? 5.5 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(a.x + (a.kind === 'deer' ? 7 : 4.5), a.y - 3.5 - hop, a.kind === 'deer' ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
     });
 
-    // 8. CHIBI VILLAGERS (Hide non-combatants sheltered inside Tent/Hut at night)
+    // 8. CHIBI VILLAGERS (Hide non-combatants sheltered inside Tent/Hut at night; cheer on victory!)
+    const isCheering = (state.cheerTimer || 0) > 0;
     state.villagers.forEach(v => {
       if (v.dead || v.sheltered || !inView(v.x, v.y)) return;
-      drawChibiVillager(ctx, v, nowSec, D);
+      drawChibiVillager(ctx, v, nowSec, D, isCheering);
     });
 
-    // 9. NIGHT MONSTERS & BOSSES
+    // 9. NIGHT MONSTERS & BOSSES (with white hit-flash!)
     state.monsters.forEach(m => {
       if (!inView(m.x, m.y)) return;
+      const pulse = Math.sin(nowSec * 7 + m.id) * 0.8;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath(); ctx.ellipse(m.x, m.y + m.r * 0.7, m.r * 0.9, m.r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = m.col;
-      ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.col;
+      ctx.beginPath(); ctx.arc(m.x, m.y + pulse, m.r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = m.isBoss ? '#fde047' : '#d8b4fe';
       ctx.lineWidth = m.isBoss ? 3 : 1.5; ctx.stroke();
       ctx.fillStyle = m.isBoss ? '#fef08a' : '#f0abfc';
-      ctx.beginPath(); ctx.arc(m.x - m.r * 0.32, m.y - 2, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(m.x + m.r * 0.32, m.y - 2, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(m.x - m.r * 0.32, m.y - 2 + pulse, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(m.x + m.r * 0.32, m.y - 2 + pulse, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#000'; ctx.fillRect(m.x - 15, m.y - m.r - 9, 30, 4);
       ctx.fillStyle = '#ef4444'; ctx.fillRect(m.x - 15, m.y - m.r - 9, 30 * Math.max(0, m.hp / m.maxHp), 4);
     });
@@ -241,6 +266,22 @@ window.TNS_RENDER = (() => {
       ctx.fillStyle = p.col;
       ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
     });
+
+    // 10B. FLOATING DAMAGE / REWARD TEXTS
+    if (state.floatingTexts && state.floatingTexts.length) {
+      ctx.save();
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      state.floatingTexts.forEach(ft => {
+        if (!inView(ft.x, ft.y)) return;
+        ctx.globalAlpha = Math.max(0, Math.min(1, ft.life / ft.maxLife));
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.col || '#fde047';
+        ctx.fillText(ft.text, ft.x, ft.y);
+      });
+      ctx.restore();
+    }
 
     // 11. MULTI-TILE GHOST PREVIEW
     if (ghost) {
@@ -424,8 +465,10 @@ window.TNS_RENDER = (() => {
     }
   }
 
-  function drawChibiVillager(ctx, v, nowSec, D) {
-    const bob = (v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight') ? Math.sin(nowSec * 12 + v.id) * 2 : 0;
+  function drawChibiVillager(ctx, v, nowSec, D, isCheering = false) {
+    const working = v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight';
+    const cheerHop = isCheering ? -Math.abs(Math.sin(nowSec * 9 + v.id)) * 7 : 0;
+    const bob = (working ? Math.sin(nowSec * 12 + v.id) * 2 : 0) + cheerHop;
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(v.x, v.y + 10, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = v.gender === 'M' ? '#2563eb' : '#db2777';
@@ -434,15 +477,23 @@ window.TNS_RENDER = (() => {
     ctx.beginPath(); ctx.arc(v.x, v.y - 6 + bob, 6.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = v.gender === 'M' ? '#1e293b' : '#78350f';
     ctx.beginPath(); ctx.arc(v.x, v.y - 8 + bob, 6.5, Math.PI, Math.PI * 2); ctx.fill();
-    if (v.equip.main && D.ITEMS[v.equip.main]) {
+    if (isCheering) {
       ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(D.ITEMS[v.equip.main].ico, v.x + 10, v.y - 2 + bob);
+      ctx.fillText('🎉', v.x, v.y - 19 + bob);
+    }
+    if (v.equip.main && D.ITEMS[v.equip.main]) {
+      const swing = (v.state === 'fight' || v.state === 'build') ? Math.sin(nowSec * 18 + v.id) * 0.5 : (isCheering ? -0.9 : 0);
+      ctx.save();
+      ctx.translate(v.x + 10, v.y - 2 + bob - (isCheering ? 6 : 0));
+      ctx.rotate(swing);
+      ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(D.ITEMS[v.equip.main].ico, 0, 0);
+      ctx.restore();
     }
     if (v.carrying && D.RESOURCES[v.carrying.key]) {
       ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(D.RESOURCES[v.carrying.key].ico, v.x, v.y - 17 + bob);
-    } else if (v.statPts > 0) {
-      // Upward EXP arrow indicator!
+    } else if (!isCheering && v.statPts > 0) {
       const floatY = Math.sin(nowSec * 5) * 2;
       ctx.fillStyle = '#22c55e';
       ctx.beginPath();
