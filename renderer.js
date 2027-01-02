@@ -744,9 +744,7 @@ window.TNS_RENDER = (() => {
       ctx.restore();
     }
 
-    ctx.restore();
-
-    // ===== LAYER 3: SMOOTH DAY / DUSK / NIGHT / DAWN LIGHTING + FIRELIGHT =====
+    // ===== WORLD-SPACE ATMOSPHERE (anchored to map coordinates, never follows camera!) =====
     const tFrac = state.timeInDay / D.DAY_SECONDS;
     const duskStart = D.DAY_RATIO - 0.14;
     let nightAlpha = 0, tint = '7, 10, 26';
@@ -757,6 +755,63 @@ window.TNS_RENDER = (() => {
     } else if (tFrac >= D.DAY_RATIO) {
       nightAlpha = tFrac > 0.92 ? 0.68 - ((tFrac - 0.92) / 0.08) * 0.26 : 0.68; tint = '7, 10, 26';
     }
+
+    // Organic feathered morning mist hugging the forest edge, eastern river & western lake (NO ovals!)
+    if (tFrac < 0.11 && qParticles >= 0.4) {
+      const mAlpha = (1 - tFrac / 0.11) * 0.18;
+      ctx.save();
+      const mistAnchors = [
+        { x: 22 * TILE, y: 45 * TILE, r: 9.5 * TILE },  // Calm western lake
+        { x: 74 * TILE, y: 31 * TILE, r: 10.5 * TILE }, // Eastern river valley
+        { x: 73 * TILE, y: 50 * TILE, r: 8.5 * TILE },  // Lower river bend
+        { x: 34 * TILE, y: 27 * TILE, r: 12 * TILE },   // Forest canopy left
+        { x: 58 * TILE, y: 26 * TILE, r: 11 * TILE },   // Forest canopy right
+        { x: 95 * TILE, y: 28 * TILE, r: 11 * TILE }    // East forest
+      ];
+      mistAnchors.forEach((m, i) => {
+        const driftX = m.x + Math.sin(nowSec * 0.14 + i * 1.9) * 32;
+        const driftY = m.y + Math.cos(nowSec * 0.11 + i * 1.4) * 14;
+        if (!inView(driftX, driftY)) return;
+        const sy = driftY * Y_SCALE;
+        const g = ctx.createRadialGradient(driftX, sy, m.r * 0.06, driftX, sy, m.r);
+        g.addColorStop(0, `rgba(226, 240, 238, ${mAlpha.toFixed(3)})`);
+        g.addColorStop(0.5, `rgba(218, 235, 232, ${(mAlpha * 0.42).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(218, 235, 232, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(driftX, sy, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // Golden night fireflies anchored to forest, lake, and meadow coordinates
+    if (nightAlpha > 0.25 && qParticles >= 0.4) {
+      const ffCount = qParticles >= 0.9 ? 46 : 24;
+      ctx.save();
+      for (let i = 0; i < ffCount; i++) {
+        const h1 = hash(i * 3.17, 11.3);
+        const h2 = hash(i * 5.71, 29.7);
+        const baseX = (6 + h1 * (D.MAP_W - 12)) * TILE;
+        const baseY = (21 + h2 * 39) * TILE;
+        const fx = baseX + Math.sin(nowSec * 0.55 + i * 2.1) * 18;
+        const fy = baseY + Math.cos(nowSec * 0.48 + i * 1.7) * 10;
+        if (!inView(fx, fy)) continue;
+        const pulse = Math.max(0, Math.sin(nowSec * 2.2 + i * 1.93));
+        if (pulse > 0.22) {
+          const sy = fy * Y_SCALE - 6;
+          ctx.fillStyle = `rgba(253, 240, 138, ${(pulse * 0.28).toFixed(2)})`;
+          ctx.beginPath(); ctx.arc(fx, sy, 4.8, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `rgba(255, 250, 190, ${(pulse * 0.85).toFixed(2)})`;
+          ctx.beginPath(); ctx.arc(fx, sy, 1.7, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // ===== LAYER 3: SMOOTH DAY / DUSK / NIGHT / DAWN LIGHTING + FIRELIGHT =====
     if (nightAlpha > 0.01) {
       ctx.save();
       ctx.fillStyle = `rgba(${tint}, ${nightAlpha.toFixed(3)})`;
@@ -782,31 +837,6 @@ window.TNS_RENDER = (() => {
             ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
           }
         });
-      }
-      // Gentle drifting golden fireflies at night
-      if (nightAlpha > 0.28 && qParticles >= 0.4) {
-        const ffCount = qParticles >= 0.9 ? 16 : 8;
-        for (let i = 0; i < ffCount; i++) {
-          const fx = ((i * 197 + Math.sin(nowSec * 0.45 + i * 2.1) * 48) % W + W) % W;
-          const fy = ((i * 131 + Math.cos(nowSec * 0.6 + i * 1.7) * 34) % H + H) % H;
-          const pulse = Math.max(0, Math.sin(nowSec * 2.4 + i * 1.9));
-          if (pulse > 0.2) {
-            ctx.fillStyle = `rgba(253, 240, 138, ${(pulse * 0.55).toFixed(2)})`;
-            ctx.beginPath(); ctx.arc(fx, fy, 1.8, 0, Math.PI * 2); ctx.fill();
-          }
-        }
-      }
-      ctx.restore();
-    }
-    // Subtle soft drifting morning mist during dawn
-    if (tFrac < 0.09 && qParticles >= 0.4) {
-      const mAlpha = (1 - tFrac / 0.09) * 0.11;
-      ctx.save();
-      ctx.fillStyle = `rgba(235, 245, 242, ${mAlpha.toFixed(3)})`;
-      for (let i = 0; i < 3; i++) {
-        const mx = ((nowSec * (10 + i * 4) + i * 420) % (W + 460)) - 230;
-        const my = H * (0.26 + i * 0.24);
-        ctx.beginPath(); ctx.ellipse(mx, my, 240, 46, 0, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }

@@ -1,12 +1,21 @@
 // =========================================================
-// THE NIGHT SURVIVES — LIGHTWEIGHT PROCEDURAL WEB AUDIO ENGINE
-// Zero external MP3s, instant load on mobile, ON/OFF toggle!
+// THE NIGHT SURVIVES — PROCEDURAL WEB AUDIO ENGINE v2.1.0
+// Zero external MP3s, instant load on mobile!
+// Features: 18 SFX, 4-mood procedural BGM (title/day/night/boss),
+// day/night ambience, and separate Music & SFX volume sliders.
 // =========================================================
 window.TNS_AUDIO = (() => {
   let ctx = null;
   let enabled = (localStorage.getItem('tns_sound') || 'on') !== 'off';
+  let musicVol = Math.max(0, Math.min(1, parseFloat(localStorage.getItem('tns_music_vol') ?? '0.65')));
+  let sfxVol = Math.max(0, Math.min(1, parseFloat(localStorage.getItem('tns_sfx_vol') ?? '0.85')));
+  if (Number.isNaN(musicVol)) musicVol = 0.65;
+  if (Number.isNaN(sfxVol)) sfxVol = 0.85;
+
   let ambTimer = null;
-  let ambMode = 'day';
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let ambMode = 'title';
 
   function ensureCtx() {
     if (!enabled) return null;
@@ -21,9 +30,12 @@ window.TNS_AUDIO = (() => {
     return ctx;
   }
 
-  function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slideTo = null) {
+  function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slideTo = null, channel = 'sfx') {
+    const chVol = channel === 'music' ? musicVol : sfxVol;
+    if (!enabled || chVol <= 0.001) return;
     const c = ensureCtx();
     if (!c) return;
+    const finalVol = Math.max(0.0001, vol * chVol);
     const t0 = c.currentTime + delay;
     const osc = c.createOscillator();
     const gain = c.createGain();
@@ -31,17 +43,20 @@ window.TNS_AUDIO = (() => {
     osc.frequency.setValueAtTime(freq, t0);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t0 + dur);
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+    gain.gain.linearRampToValueAtTime(finalVol, t0 + (channel === 'music' ? 0.035 : 0.015));
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
     gain.connect(c.destination);
     osc.start(t0);
-    osc.stop(t0 + dur + 0.02);
+    osc.stop(t0 + dur + 0.03);
   }
 
-  function noise(dur, vol = 0.05, filterFreq = 800, delay = 0) {
+  function noise(dur, vol = 0.05, filterFreq = 800, delay = 0, channel = 'sfx') {
+    const chVol = channel === 'music' ? musicVol : sfxVol;
+    if (!enabled || chVol <= 0.001) return;
     const c = ensureCtx();
     if (!c) return;
+    const finalVol = Math.max(0.0001, vol * chVol);
     const len = Math.max(1, Math.floor(c.sampleRate * dur));
     const buf = c.createBuffer(1, len, c.sampleRate);
     const data = buf.getChannelData(0);
@@ -53,7 +68,7 @@ window.TNS_AUDIO = (() => {
     filter.frequency.value = filterFreq;
     const gain = c.createGain();
     const t0 = c.currentTime + delay;
-    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.setValueAtTime(finalVol, t0);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(filter);
     filter.connect(gain);
@@ -68,6 +83,30 @@ window.TNS_AUDIO = (() => {
       tone(392, 0.14, 'triangle', 0.08, 0);
       tone(523.25, 0.16, 'triangle', 0.08, 0.09);
       tone(659.25, 0.28, 'sine', 0.09, 0.18);
+    },
+    upgrade() {
+      tone(440, 0.10, 'triangle', 0.07, 0);
+      tone(554.37, 0.12, 'triangle', 0.07, 0.07);
+      tone(659.25, 0.16, 'triangle', 0.08, 0.14);
+      tone(880, 0.30, 'sine', 0.08, 0.22);
+    },
+    craft() {
+      noise(0.05, 0.06, 2200, 0);
+      tone(620, 0.08, 'square', 0.03, 0, 440);
+      noise(0.06, 0.05, 1800, 0.11);
+      tone(740, 0.14, 'triangle', 0.055, 0.11, 560);
+    },
+    error() {
+      tone(210, 0.11, 'sawtooth', 0.045, 0, 155);
+      tone(165, 0.16, 'sawtooth', 0.05, 0.09, 120);
+    },
+    unlock() {
+      [392, 493.88, 587.33, 783.99].forEach((f, i) => tone(f, 0.26, 'triangle', 0.075, i * 0.08));
+      tone(1046.5, 0.42, 'sine', 0.06, 0.34);
+    },
+    death() {
+      tone(261.63, 0.22, 'triangle', 0.06, 0, 196);
+      tone(196, 0.38, 'sine', 0.07, 0.18, 123.47);
     },
     chop() { noise(0.07, 0.06, 700); tone(150, 0.06, 'square', 0.025, 0, 85); },
     hit() { noise(0.06, 0.07, 900); tone(170, 0.09, 'sawtooth', 0.045, 0, 75); },
@@ -97,31 +136,72 @@ window.TNS_AUDIO = (() => {
     }
   };
 
+  // Gentle procedural BGM patterns (stepped every 620ms)
+  const BGM = {
+    title: {
+      bass: [130.81, 0, 0, 0, 146.83, 0, 0, 0, 164.81, 0, 0, 0, 146.83, 0, 0, 0],
+      lead: [261.63, 0, 329.63, 0, 392, 0, 329.63, 293.66, 261.63, 0, 392, 0, 440, 0, 392, 0],
+      type: 'sine', vol: 0.032
+    },
+    day: {
+      bass: [196, 0, 0, 0, 174.61, 0, 0, 0, 146.83, 0, 0, 0, 164.81, 0, 0, 0],
+      lead: [392, 0, 440, 0, 523.25, 0, 440, 0, 392, 329.63, 293.66, 0, 329.63, 0, 392, 0],
+      type: 'triangle', vol: 0.020
+    },
+    night: {
+      bass: [110, 0, 110, 0, 98, 0, 98, 0, 87.31, 0, 87.31, 0, 98, 0, 82.41, 0],
+      lead: [220, 0, 0, 261.63, 246.94, 0, 196, 0, 174.61, 0, 0, 220, 196, 0, 164.81, 0],
+      type: 'triangle', vol: 0.022
+    },
+    boss: {
+      bass: [82.41, 82.41, 0, 98, 82.41, 82.41, 0, 110, 73.42, 73.42, 0, 98, 82.41, 0, 65.41, 0],
+      lead: [164.81, 0, 196, 185, 164.81, 0, 246.94, 0, 220, 0, 196, 0, 164.81, 146.83, 130.81, 0],
+      type: 'sawtooth', vol: 0.018
+    }
+  };
+
+  function tickBgm() {
+    if (!enabled || musicVol <= 0.001 || !ctx || ctx.state !== 'running') return;
+    const pat = BGM[ambMode] || BGM.day;
+    const idx = bgmStep % pat.bass.length;
+    bgmStep++;
+    const b = pat.bass[idx];
+    const l = pat.lead[idx];
+    if (b) tone(b, ambMode === 'boss' ? 0.38 : 1.15, 'sine', ambMode === 'boss' ? 0.042 : 0.026, 0, null, 'music');
+    if (l) tone(l, ambMode === 'title' ? 0.9 : 0.52, pat.type, pat.vol, 0.02, null, 'music');
+    if (ambMode === 'boss' && idx % 4 === 0) noise(0.11, 0.025, 220, 0, 'music');
+  }
+
   function tickAmbience() {
-    if (!enabled || !ctx || ctx.state !== 'running') return;
-    if (ambMode === 'night') {
-      noise(1.4, 0.014, 340);
-      if (Math.random() < 0.35) tone(110, 1.2, 'sine', 0.016, 0, 92);
-    } else if (ambMode === 'day') {
-      const notes = [261.63, 293.66, 329.63, 392, 440];
-      const f = notes[Math.floor(Math.random() * notes.length)];
-      tone(f, 0.95, 'sine', 0.015, 0);
-      if (Math.random() < 0.4) noise(0.9, 0.008, 1100, 0.3);
+    if (!enabled || musicVol <= 0.001 || !ctx || ctx.state !== 'running') return;
+    if (ambMode === 'night' || ambMode === 'boss') {
+      noise(1.5, 0.014, 320, 0, 'music');
+    } else {
+      if (Math.random() < 0.45) noise(1.1, 0.009, 1050, 0.2, 'music');
     }
   }
 
-  function startAmbience(mode = 'day') {
+  function startAmbience(mode = ambMode) {
     ambMode = mode;
-    if (ambTimer) return;
-    ambTimer = setInterval(tickAmbience, 3200);
+    if (!ambTimer) ambTimer = setInterval(tickAmbience, 3600);
+    if (!bgmTimer) bgmTimer = setInterval(tickBgm, 620);
   }
   function setMode(mode) { ambMode = mode; }
 
   function toggle() {
     enabled = !enabled;
     localStorage.setItem('tns_sound', enabled ? 'on' : 'off');
-    if (enabled) { ensureCtx(); sfx.click(); }
+    if (enabled) { ensureCtx(); startAmbience(ambMode); sfx.click(); }
     return enabled;
+  }
+
+  function setMusicVol(v) {
+    musicVol = Math.max(0, Math.min(1, Number(v)));
+    localStorage.setItem('tns_music_vol', String(musicVol));
+  }
+  function setSfxVol(v) {
+    sfxVol = Math.max(0, Math.min(1, Number(v)));
+    localStorage.setItem('tns_sfx_vol', String(sfxVol));
   }
 
   // Unlock AudioContext on first touch/click anywhere (mobile browser requirement)
@@ -136,6 +216,10 @@ window.TNS_AUDIO = (() => {
     setMode,
     startAmbience,
     toggle,
-    isEnabled() { return enabled; }
+    isEnabled() { return enabled; },
+    getMusicVol() { return musicVol; },
+    setMusicVol,
+    getSfxVol() { return sfxVol; },
+    setSfxVol
   };
 })();

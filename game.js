@@ -396,8 +396,9 @@
       spawnNightWave();
       state.hadMonstersInWave = state.monsters.length > 0;
       if (window.TNS_AUDIO) {
-        window.TNS_AUDIO.setMode('night');
-        window.TNS_AUDIO.play(D.BOSSES[state.day] ? 'boss' : 'nightStart');
+        const isBossNight = !!D.BOSSES[state.day];
+        window.TNS_AUDIO.setMode(isBossNight ? 'boss' : 'night');
+        window.TNS_AUDIO.play(isBossNight ? 'boss' : 'nightStart');
       }
       updateQuestBox();
     }
@@ -1808,9 +1809,10 @@
   }
   window._unlockZone = (zid) => {
     const z = D.ZONES[zid];
-    if (!canAfford(z.cost)) return;
+    if (!canAfford(z.cost)) { if (window.TNS_AUDIO) window.TNS_AUDIO.play('error'); return; }
     payCost(z.cost);
     state.unlockedZones[zid] = true;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
     closeModal();
     showToast(`🎉 ${z.name} selesai! Wilayah baru telah terbuka!`);
   };
@@ -1945,10 +1947,11 @@
     const b = state.buildings.find(x => x.id === bid);
     if (!b || b.upgrading) return;
     const cost = getCostForLevel(b.type, b.lv + 1);
-    if (!canAfford(cost)) return;
+    if (!canAfford(cost)) { if (window.TNS_AUDIO) window.TNS_AUDIO.play('error'); return; }
     payCost(cost);
     b.upgrading = true; b.upgradeProg = 0;
     for (const [k, v] of Object.entries(cost)) b.spent[k] = (b.spent[k] || 0) + v;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('upgrade');
     showToast(`🔨 Memulai upgrade ${D.BUILDINGS[b.type].name} ke Lv ${b.lv + 1}...`);
     closeModal();
   };
@@ -2044,8 +2047,9 @@
   }
   window._craft = (ik) => {
     const it = D.ITEMS[ik];
-    if (!canAfford(it.cost)) return;
+    if (!canAfford(it.cost)) { if (window.TNS_AUDIO) window.TNS_AUDIO.play('error'); return; }
     payCost(it.cost);
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('craft');
     if (!state.craftQueue) state.craftQueue = [];
     const hasCraftSynergy = state.buildings.some(b =>
       b.built && (b.type === 'workshop' || b.type === 'blacksmith') &&
@@ -2100,11 +2104,71 @@
         </div>
       </div>`;
     }
-    html += `<button class="btn btn-danger" style="margin-top:6px;" onclick="location.reload()">Menu Utama</button>`;
+    html += `<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-success" onclick="window._exportSave()">📥 Ekspor Save (.json)</button>
+      <button class="btn btn-sec" onclick="window._importSave()">📤 Impor Save (.json)</button>
+      <button class="btn btn-danger" onclick="location.reload()">Menu Utama</button>
+    </div>`;
     openModal('💾 Save & Load (5 Slot)', html);
   }
   window._mSave = (n) => { saveToSlot(n); openSaveModal(); };
   window._mLoad = (n) => { closeModal(); loadFromSlot(n); };
+  window._exportSave = () => {
+    if (!state) { showToast('Tidak ada data game aktif.'); return; }
+    try {
+      const payload = { version: '2.1.0', exportedAt: new Date().toISOString(), state };
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName = (state.villageName || 'desa').replace(/[^a-z0-9_-]/gi, '_');
+      a.href = url;
+      a.download = `tns_${safeName}_day${state.day}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('coin');
+      showToast('📥 File save berhasil diunduh!');
+    } catch {
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('error');
+      showToast('Gagal mengekspor save.');
+    }
+  };
+  window._importSave = () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.json,application/json';
+    inp.onchange = () => {
+      const file = inp.files && inp.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          const imported = parsed && parsed.state ? parsed.state : parsed;
+          if (!imported || !Array.isArray(imported.villagers) || !Array.isArray(imported.buildings) || !imported.map) {
+            throw new Error('Invalid save format');
+          }
+          state = imported;
+          const targetSlot = state.slot >= 1 && state.slot <= 5 ? state.slot : 1;
+          state.slot = targetSlot;
+          saveToSlot(targetSlot, true);
+          const bf = state.buildings.find(b => b.type === 'bonfire');
+          if (bf) { cam.x = (bf.x + 0.5) * TILE; cam.y = (bf.y + 0.5) * TILE; }
+          closeModal();
+          startPlayUI();
+          updateQuestBox();
+          if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
+          showToast(`📤 Save diimpor ke Slot ${targetSlot} — Hari ${state.day}!`);
+        } catch {
+          if (window.TNS_AUDIO) window.TNS_AUDIO.play('error');
+          showToast('File save tidak valid atau rusak.');
+        }
+      };
+      reader.readAsText(file);
+    };
+    inp.click();
+  };
 
   // =========================================================
   // 7. BUTTONS & TITLE SCREEN
@@ -2248,6 +2312,18 @@
     if (optLang) optLang.innerHTML = `<span>${tr('lang', 'BAHASA')} : ${langLabel.toUpperCase()}</span>`;
     if (optQual) optQual.innerHTML = `<span>${tr('quality', 'GRAFIK')} : ${qualLabel.toUpperCase()}</span>`;
     if (optSnd && window.TNS_AUDIO) optSnd.innerHTML = `<span>${tr('sound', 'SUARA')} : ${window.TNS_AUDIO.isEnabled() ? 'ON' : 'OFF'}</span>`;
+    const mVol = document.getElementById('optMusicVol');
+    const mPct = document.getElementById('optMusicPct');
+    const sVol = document.getElementById('optSfxVol');
+    const sPct = document.getElementById('optSfxPct');
+    if (window.TNS_AUDIO && mVol && mPct && typeof window.TNS_AUDIO.getMusicVol === 'function') {
+      const mv = Math.round(window.TNS_AUDIO.getMusicVol() * 100);
+      mVol.value = String(mv); mPct.textContent = mv + '%';
+    }
+    if (window.TNS_AUDIO && sVol && sPct && typeof window.TNS_AUDIO.getSfxVol === 'function') {
+      const sv = Math.round(window.TNS_AUDIO.getSfxVol() * 100);
+      sVol.value = String(sv); sPct.textContent = sv + '%';
+    }
     const playBtn = document.getElementById('tsPlayBtn');
     const optBtn = document.getElementById('tsOptBtn');
     const skipBtn = document.getElementById('storySkipBtn');
@@ -2291,6 +2367,23 @@
   if (optSoundBtn) optSoundBtn.onclick = () => {
     if (window.TNS_AUDIO) window.TNS_AUDIO.toggle();
     applySettingsUI();
+  };
+  const optMusicVolEl = document.getElementById('optMusicVol');
+  if (optMusicVolEl) optMusicVolEl.oninput = (e) => {
+    const v = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+    if (window.TNS_AUDIO && window.TNS_AUDIO.setMusicVol) window.TNS_AUDIO.setMusicVol(v / 100);
+    const pct = document.getElementById('optMusicPct');
+    if (pct) pct.textContent = v + '%';
+  };
+  const optSfxVolEl = document.getElementById('optSfxVol');
+  if (optSfxVolEl) optSfxVolEl.oninput = (e) => {
+    const v = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+    if (window.TNS_AUDIO && window.TNS_AUDIO.setSfxVol) window.TNS_AUDIO.setSfxVol(v / 100);
+    const pct = document.getElementById('optSfxPct');
+    if (pct) pct.textContent = v + '%';
+  };
+  if (optSfxVolEl) optSfxVolEl.onchange = () => {
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
   };
   applySettingsUI();
 
