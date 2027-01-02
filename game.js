@@ -1387,10 +1387,16 @@
     document.getElementById('callArmsBtn').classList.toggle('active', state.callToArms);
     document.getElementById('bagAlert').style.display = (state.inv.food < 4 || getStorageUsed() >= getStorageCap() * 0.95) ? 'block' : 'none';
 
-    document.getElementById('villageLvNum').textContent = state.villageLv || 1;
-    const vNeed = (state.villageLv || 1) * 100;
-    const vPct = Math.min(100, Math.round(((state.villageXp || 0) / vNeed) * 100));
-    document.getElementById('villageLvBtn').style.setProperty('--xp', vPct + '%');
+    const vLvEl = document.getElementById('villageLvNum');
+    const vRingEl = document.getElementById('villageLvRing') || document.getElementById('villageLvBtn');
+    const vLv = state.villageLv || 1;
+    if (vLvEl) vLvEl.textContent = vLv;
+    const vNeed = (D.VILLAGE_LEVEL_EXP && D.VILLAGE_LEVEL_EXP[Math.min(D.VILLAGE_LEVEL_EXP.length - 1, vLv)]) || (vLv * 100);
+    const vPct = Math.min(100, Math.round(((state.villageXp || 0) / Math.max(1, vNeed)) * 100));
+    if (vRingEl) {
+      vRingEl.style.setProperty('--xp', vPct + '%');
+      vRingEl.style.setProperty('--exp-deg', Math.round((vPct / 100) * 360) + 'deg');
+    }
 
     // Progressive Disclosure: Hide locked features until unlocked!
     document.getElementById('btnBag').style.display = (hasBuilt('tent') || hasBuilt('warehouse')) ? 'flex' : 'none';
