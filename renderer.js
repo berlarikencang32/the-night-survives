@@ -23,70 +23,141 @@ window.TNS_RENDER = (() => {
     const minY = Math.max(0, Math.floor((cam.y - H / (2 * cam.zoom)) / TILE) - 1);
     const maxY = Math.min(D.MAP_H - 1, Math.ceil((cam.y + H / (2 * cam.zoom)) / TILE) + 1);
 
-    // 1. SEAMLESS TERRAIN (No checkerboard boxes!)
+    // Deterministic subtle noise helper (0..1)
+    const hash = (x, y) => {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
+    const isWaterTile = (tx, ty) => {
+      const g = state.map.grid[ty]?.[tx];
+      return g === 'water' || g === 'ocean';
+    };
+
+    // 1. PAINTERLY EARTHY TERRAIN (Sage-olive grass, warm coastal sand, calm teal water, organic shoreline foam!)
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
         const t = state.map.grid[y][x];
         const px = x * TILE, py = y * TILE;
         const zone = state.map.zoneGrid[y][x];
         const locked = zone && !state.unlockedZones[zone];
+        const n = hash(x, y);
 
         if (t === 'ocean') {
-          ctx.fillStyle = '#0284c7';
+          ctx.fillStyle = n > 0.65 ? '#285a6a' : (n < 0.25 ? '#2e6577' : '#2b5f70');
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
           if ((x + y) % 5 === 0) {
-            const wave = Math.sin(nowSec * 2 + x * 0.5 + y) * 3;
-            ctx.fillStyle = 'rgba(224,242,254,0.22)';
-            ctx.fillRect(px + 2 + wave, py + 10, 16, 3);
+            const wave = Math.sin(nowSec * 1.8 + x * 0.5 + y * 0.4) * 3;
+            ctx.fillStyle = 'rgba(218, 240, 245, 0.18)';
+            ctx.beginPath(); ctx.roundRect(px + 2 + wave, py + 10, 15, 2.4, 2); ctx.fill();
+          }
+          // Soft shoreline foam where ocean meets land/beach
+          if (!isWaterTile(x, y - 1)) {
+            ctx.fillStyle = 'rgba(235, 245, 248, 0.42)';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 3 + Math.sin(nowSec * 2.2 + x) * 1.5, TILE * 0.65, 4.5, 0, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'beach') {
-          ctx.fillStyle = '#fcd34d';
+          ctx.fillStyle = n > 0.6 ? '#cbb082' : (n < 0.28 ? '#bda172' : '#c4a87a');
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
+          // Soft wet-sand edge touching ocean/water
+          if (isWaterTile(x, y + 1)) {
+            ctx.fillStyle = 'rgba(138, 114, 78, 0.35)';
+            ctx.fillRect(px, py + TILE - 6, TILE + 0.8, 6);
+          }
+          // Soft grass transition along top edge of beach
+          if (state.map.grid[y - 1]?.[x] === 'land') {
+            ctx.fillStyle = '#73824c';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 2, TILE * 0.72, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+          }
+          if (n > 0.88) {
+            ctx.fillStyle = 'rgba(92, 78, 56, 0.35)';
+            ctx.beginPath(); ctx.ellipse(px + 8 + n * 6, py + 12, 2.5, 1.8, 0.3, 0, Math.PI * 2); ctx.fill();
+          }
         } else if (t === 'water') {
-          ctx.fillStyle = '#0ea5e9';
+          ctx.fillStyle = n > 0.6 ? '#3a7686' : (n < 0.25 ? '#428191' : '#3d7b8c');
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
+          // Soft mossy riverbank edges where river touches land
+          if (!isWaterTile(x - 1, y)) {
+            ctx.fillStyle = 'rgba(72, 82, 52, 0.55)';
+            ctx.fillRect(px, py, 4, TILE + 0.8);
+          }
+          if (!isWaterTile(x + 1, y)) {
+            ctx.fillStyle = 'rgba(72, 82, 52, 0.55)';
+            ctx.fillRect(px + TILE - 4, py, 4, TILE + 0.8);
+          }
           if ((x + y) % 4 === 0) {
-            ctx.fillStyle = 'rgba(186,230,253,0.28)';
-            ctx.fillRect(px + 4, py + 10 + Math.sin(nowSec * 3 + y) * 2, 14, 2.5);
+            ctx.fillStyle = 'rgba(224, 245, 250, 0.28)';
+            ctx.beginPath(); ctx.roundRect(px + 4, py + 10 + Math.sin(nowSec * 2.8 + y) * 2, 14, 2.2, 2); ctx.fill();
+          }
+          if (!isWaterTile(x - 1, y) && (y % 2 === 0)) {
+            ctx.fillStyle = 'rgba(235, 248, 250, 0.38)';
+            ctx.beginPath(); ctx.arc(px + 4, py + 12, 3, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'cliff') {
-          ctx.fillStyle = '#334155';
+          ctx.fillStyle = '#4e565c';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(px, py + TILE - 6, TILE + 0.8, 6);
+          ctx.fillStyle = '#687178';
+          ctx.fillRect(px, py, TILE + 0.8, 5);
+          ctx.fillStyle = '#31373b';
+          ctx.fillRect(px, py + TILE - 7, TILE + 0.8, 7);
+          if (n > 0.55) {
+            ctx.fillStyle = '#3d4449';
+            ctx.fillRect(px + 4, py + 6, 3, TILE - 12);
+          }
         } else if (t === 'mountain') {
-          ctx.fillStyle = '#475569';
+          ctx.fillStyle = '#4a5056';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
           if ((x + y) % 2 === 0) {
-            ctx.fillStyle = '#64748b';
+            ctx.fillStyle = '#5f676e';
             ctx.beginPath();
-            ctx.moveTo(px - 4, py + TILE + 2);
-            ctx.lineTo(px + TILE / 2, py - 4);
-            ctx.lineTo(px + TILE + 4, py + TILE + 2);
+            ctx.moveTo(px - 5, py + TILE + 2);
+            ctx.lineTo(px + TILE / 2, py - 5);
+            ctx.lineTo(px + TILE + 5, py + TILE + 2);
+            ctx.fill();
+            ctx.fillStyle = '#7e878e';
+            ctx.beginPath();
+            ctx.moveTo(px + TILE / 2, py - 5);
+            ctx.lineTo(px + TILE + 1, py + TILE * 0.45);
+            ctx.lineTo(px + TILE * 0.48, py + TILE * 0.32);
             ctx.fill();
           }
         } else if (t === 'forest') {
-          ctx.fillStyle = '#15803d';
+          ctx.fillStyle = n > 0.55 ? '#465934' : '#3f512f';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
+          if (n > 0.82) {
+            ctx.fillStyle = '#576d3f';
+            ctx.beginPath(); ctx.ellipse(px + 12, py + 12, 5, 3, 0.2, 0, Math.PI * 2); ctx.fill();
+          }
         } else if (t === 'mine') {
-          ctx.fillStyle = '#65a30d';
+          ctx.fillStyle = '#6d7b47';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          ctx.fillStyle = '#64748b';
-          ctx.beginPath(); ctx.ellipse(px + 12, py + 14, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#d97706';
-          ctx.fillRect(px + 10, py + 11, 4, 4);
+          ctx.fillStyle = '#5b6166';
+          ctx.beginPath(); ctx.ellipse(px + 12, py + 14, 11, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#8b9296';
+          ctx.beginPath(); ctx.ellipse(px + 9, py + 11, 6, 4, -0.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#d98a36';
+          ctx.fillRect(px + 11, py + 11, 4, 3.5);
         } else {
-          ctx.fillStyle = '#65a30d';
+          // Muted natural sage-olive grass matching style_sample_tns!
+          ctx.fillStyle = n > 0.68 ? '#75854d' : (n < 0.24 ? '#637340' : '#6c7c46');
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          if ((x * 13 + y * 29) % 23 === 0) {
-            ctx.fillStyle = '#4d7c0f';
-            ctx.fillRect(px + 8, py + 10, 2, 5);
-            ctx.fillRect(px + 11, py + 12, 2, 3);
+          if (n > 0.84) {
+            // Soft grass tuft
+            ctx.fillStyle = '#526134';
+            ctx.fillRect(px + 7, py + 11, 1.8, 4.5);
+            ctx.fillRect(px + 10, py + 12, 1.8, 3.5);
+          } else if (n < 0.05) {
+            // Tiny wildflower speckle
+            ctx.fillStyle = '#e7d9a9';
+            ctx.beginPath(); ctx.arc(px + 11, py + 10, 1.5, 0, Math.PI * 2); ctx.fill();
+          } else if (n > 0.48 && n < 0.51) {
+            // Tiny warm dirt/pebble patch
+            ctx.fillStyle = 'rgba(138, 118, 86, 0.28)';
+            ctx.beginPath(); ctx.ellipse(px + 12, py + 13, 6, 3.5, 0.2, 0, Math.PI * 2); ctx.fill();
           }
         }
 
         if (locked) {
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+          ctx.fillStyle = 'rgba(15, 22, 32, 0.48)';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
         }
       }
@@ -114,37 +185,51 @@ window.TNS_RENDER = (() => {
 
     const qParticles = (window.TNS_QUALITY && typeof window.TNS_QUALITY.particles === 'number') ? window.TNS_QUALITY.particles : 0.75;
 
-    // 3. FOREST PROPS (with subtle wind sway!)
+    // 3. FOREST PROPS — Layered Painted Pine Trees & Mossy Boulders!
     state.map.props.forEach(p => {
       if (p.x < minX - 1 || p.x > maxX + 1 || p.y < minY - 1 || p.y > maxY + 1) return;
       const cx = (p.x + 0.5) * TILE, cy = (p.y + 0.5) * TILE;
       if (p.kind === 'tree') {
-        const sway = qParticles >= 0.5 ? Math.sin(nowSec * 1.8 + p.x * 0.7 + p.y * 0.4) * 1.8 : 0;
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        ctx.beginPath(); ctx.ellipse(cx, cy + 12, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(cx - 3.5, cy + 2, 7, 11);
-        ctx.fillStyle = '#14532d';
-        ctx.beginPath(); ctx.arc(cx + sway, cy - 3, 13, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#16a34a';
-        ctx.beginPath(); ctx.arc(cx - 3 + sway * 1.15, cy - 6, 8, 0, Math.PI * 2); ctx.fill();
+        const sway = qParticles >= 0.5 ? Math.sin(nowSec * 1.5 + p.x * 0.7 + p.y * 0.4) * 1.6 : 0;
+        const sc = 0.92 + ((p.x * 7 + p.y * 13) % 5) * 0.06;
+        // Soft directional ground shadow
+        ctx.fillStyle = 'rgba(18, 26, 14, 0.30)';
+        ctx.beginPath(); ctx.ellipse(cx + 4, cy + 12, 13 * sc, 5 * sc, 0.1, 0, Math.PI * 2); ctx.fill();
+        // Trunk
+        ctx.fillStyle = '#5c3c24';
+        ctx.fillRect(cx - 2.6 * sc, cy + 1, 5.2 * sc, 12 * sc);
+        // 3 stacked pine foliage tiers (muted forest greens)
+        ctx.fillStyle = '#264026';
+        ctx.beginPath(); ctx.moveTo(cx + sway * 0.5, cy - 12 * sc); ctx.lineTo(cx - 13 * sc, cy + 6 * sc); ctx.lineTo(cx + 13 * sc, cy + 6 * sc); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#33532f';
+        ctx.beginPath(); ctx.moveTo(cx + sway * 0.85, cy - 18 * sc); ctx.lineTo(cx - 10 * sc, cy - 1 * sc); ctx.lineTo(cx + 10 * sc, cy - 1 * sc); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#476a3b';
+        ctx.beginPath(); ctx.moveTo(cx + sway * 1.15, cy - 23 * sc); ctx.lineTo(cx - 7 * sc, cy - 8 * sc); ctx.lineTo(cx + 7 * sc, cy - 8 * sc); ctx.closePath(); ctx.fill();
       } else if (p.kind === 'herb') {
-        ctx.fillStyle = 'rgba(74, 222, 128, 0.35)';
-        ctx.beginPath(); ctx.arc(cx, cy, 9 + Math.sin(nowSec * 3) * 1.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#22c55e';
-        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(92, 196, 118, 0.30)';
+        ctx.beginPath(); ctx.arc(cx, cy, 9 + Math.sin(nowSec * 3) * 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3ea65b';
+        ctx.beginPath(); ctx.arc(cx, cy, 4.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#9fe3ae';
+        ctx.beginPath(); ctx.arc(cx - 1.5, cy - 1.5, 2, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'rock') {
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        ctx.beginPath(); ctx.ellipse(cx, cy + 7, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#64748b';
-        ctx.beginPath(); ctx.ellipse(cx, cy + 1, 11, 8, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#94a3b8';
-        ctx.beginPath(); ctx.ellipse(cx - 3, cy - 2, 6, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+        // Mossy granite boulder with directional shadow & highlight
+        ctx.fillStyle = 'rgba(20, 24, 18, 0.28)';
+        ctx.beginPath(); ctx.ellipse(cx + 2, cy + 7, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#5e6569';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 1, 11, 7.5, -0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#878f94';
+        ctx.beginPath(); ctx.ellipse(cx - 2.8, cy - 2, 6, 4, -0.2, 0, Math.PI * 2); ctx.fill();
+        // Touch of moss on the boulder
+        ctx.fillStyle = 'rgba(94, 122, 66, 0.72)';
+        ctx.beginPath(); ctx.ellipse(cx + 4, cy + 3, 4.5, 2.5, 0.2, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'poison') {
-        ctx.fillStyle = 'rgba(168, 85, 247, 0.35)';
+        ctx.fillStyle = 'rgba(155, 89, 208, 0.32)';
         ctx.beginPath(); ctx.arc(cx, cy, 9 + Math.cos(nowSec * 3) * 1.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#a855f7';
-        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#8f47c4';
+        ctx.beginPath(); ctx.arc(cx, cy, 4.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#deb7f5';
+        ctx.beginPath(); ctx.arc(cx - 1.2, cy - 1.4, 1.8, 0, Math.PI * 2); ctx.fill();
       }
       if (p.clearing) {
         ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;

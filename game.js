@@ -2163,7 +2163,17 @@
   };
   applySettingsUI();
 
-  // ===== v1.2: Full-Bleed Illustrated Story Cutscene Player (Intro 5 Slides / Ending 3 Slides) =====
+  // Preload all Intro & Ending artwork to prevent blue flash on Slide 1
+  if (typeof Image !== 'undefined') {
+    const preloadUrls = new Set();
+    [D.INTRO_SLIDES, D.ENDING_SLIDES].forEach(bank => {
+      if (!bank) return;
+      Object.values(bank).forEach(arr => (arr || []).forEach(s => { if (s && s.img) preloadUrls.add(s.img); }));
+    });
+    preloadUrls.forEach(src => { const im = new Image(); im.src = src; });
+  }
+
+  // ===== v1.4: Full-Bleed Illustrated Story Cutscene Player (Intro 5 Slides / Ending 3 Slides) =====
   function playStoryOverlay(kind, onDone) {
     const bank = kind === 'ending' ? D.ENDING_SLIDES : D.INTRO_SLIDES;
     const slides = (bank && (bank[curLang] || bank.id)) || [];
@@ -2180,7 +2190,7 @@
     };
     const renderSlide = () => {
       const s = slides[idx];
-      overlay.style.background = s.bg || '#0f172a';
+      overlay.style.background = s.img ? '#0b0e14' : (s.bg || '#0f172a');
       if (imgEl && s.img) {
         imgEl.style.display = 'block';
         imgEl.style.animation = 'none';
