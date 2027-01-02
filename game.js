@@ -18,9 +18,11 @@
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
   function resize() {
-    canvas.width = window.innerWidth * devicePixelRatio;
-    canvas.height = window.innerHeight * devicePixelRatio;
-    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    const cap = (window.TNS_QUALITY && window.TNS_QUALITY.dprCap) || 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, cap);
+    canvas.width = window.innerWidth * dpr;
+    canvas.height = window.innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   window.addEventListener('resize', resize);
   resize();
@@ -364,7 +366,7 @@
   }
 
   function update(dt) {
-    if (!state || state.speed === 0 || state.gameOver) return;
+    if (!state || state.speed === 0 || state.tutorialPaused || state.gameOver) return;
     const simDt = dt * state.speed;
     const prevNight = isNight();
     state.timeInDay += simDt;
@@ -645,6 +647,20 @@
       }
       v.sheltered = false;
       if (v.energy <= 8 && !mustDefend) { v.state = 'rest'; return; }
+
+      // 4 game hours before night: non-combatants passively head home, guards ready up!
+      const hrsLeftToNight = Math.max(0, (D.DAY_SECONDS * D.DAY_RATIO - state.timeInDay) / D.DAY_SECONDS * 24);
+      const isPreNight = !night && hrsLeftToNight <= 4 && state.namedAfterTutorial;
+      if (isPreNight && !mustDefend) { v.state = 'rest'; return; }
+
+      // Rally Flag positioning when guards have no immediate monster in range (or during pre-night/callToArms)
+      if ((night || isPreNight || state.callToArms) && mustDefend && !isTowerGuard && state.rallyPoint && state.monsters.length === 0) {
+        v.state = 'guard';
+        if (dist(v.x, v.y, state.rallyPoint.x, state.rallyPoint.y) > 28) {
+          moveToward(v, state.rallyPoint.x, state.rallyPoint.y, dt);
+        }
+        return;
+      }
 
       // Combat at Night (Tower Guard stays on tower; Ground Guard fights on foot near Bonfire!)
       if (night && state.monsters.length > 0 && mustDefend) {
@@ -1208,7 +1224,7 @@
         const w = screenToWorld(e.clientX, e.clientY);
         state.rallyPoint = { x: w.x, y: w.y };
         state.rallyMode = false;
-        state.tutorialRallyDone = true;
+        if (!state.namedAfterTutorial && isNight()) state.tutorialRallyDone = true;
         showToast('🚩 Bendera Rally dipasang! Penjaga akan berkumpul di sana saat siaga.');
         updateQuestBox();
         return;
@@ -1337,15 +1353,40 @@
   // =========================================================
   // 6. TUTORIAL QUEST TRACKER & MODALS (v1.1 Extended Flow)
   // =========================================================
+  function getTutorialReqBuild() {
+    if (!state || state.namedAfterTutorial) return null;
+    if (!hasBuilt('bonfire')) return 'bonfire';
+    if (!hasBuilt('tent')) return 'tent';
+    if (!hasBuilt('woodcutter')) return 'woodcutter';
+    if (!hasBuilt('hunter')) return 'hunter';
+    if (!hasBuilt('cookhouse')) return 'cookhouse';
+    return null;
+  }
+
+  function syncSpeedButtonsUI() {
+    if (!state) return;
+    const effectivePaused = state.speed === 0 || !!state.tutorialPaused;
+    document.querySelectorAll('.speed-btn[data-spd]').forEach(b => {
+      const spd = parseInt(b.dataset.spd, 10);
+      b.classList.toggle('active', effectivePaused ? spd === 0 : spd === state.speed);
+    });
+  }
+
   function updateQuestBox() {
     if (!state) return;
     const box = document.getElementById('questBox');
     if (state.namedAfterTutorial) {
       box.style.display = 'none';
       state.tutorialPaused = false;
+      syncSpeedButtonsUI();
       return;
     }
     box.style.display = 'block';
+    if (!questMinimized) {
+      box.classList.add('expanded');
+      const minBtn = document.getElementById('questMinBtn');
+      if (minBtn) minBtn.textContent = '−';
+    }
 
     const bf = state.buildings.find(b => b.built && b.type === 'bonfire');
     const bpBf = state.buildings.find(b => b.type === 'bonfire');
@@ -1365,27 +1406,27 @@
       text = '1. Bangun Api Ungun (🔥)';
       sub = bpBf
         ? `Warga sedang mengangkut kayu (${bpBf.delivered?.wood || 0}/${bpBf.needed?.wood || 8})...`
-        : 'Klik 🏗️ Bangun → pilih Api Ungun → letakkan di daratan.';
+        : '⏸ JEDA — Klik 🏗️ Bangun → pilih Api Ungun → letakkan di daratan.';
       state.tutorialPaused = !bpBf;
     } else if (!tent) {
       text = '2. Bangun Tenda Kecil (⛺)';
-      sub = bpTent ? 'Warga sedang membangun Tenda Kecil...' : 'Klik 🏗️ Bangun → Tenda Kecil (waktu berhenti sampai diletakkan).';
+      sub = bpTent ? 'Warga sedang membangun Tenda Kecil...' : '⏸ JEDA — Klik 🏗️ Bangun → Tenda Kecil → letakkan di daratan.';
       state.tutorialPaused = !bpTent;
     } else if (!wc) {
       text = '3. Bangun Pos Penebang (🪓)';
-      sub = bpWc ? 'Warga sedang membangun Pos Penebang...' : 'Klik 🏗️ Bangun → Pos Penebang untuk suplai kayu.';
+      sub = bpWc ? 'Warga sedang membangun Pos Penebang...' : '⏸ JEDA — Klik 🏗️ Bangun → Pos Penebang untuk suplai kayu.';
       state.tutorialPaused = !bpWc;
     } else if (!ht) {
       text = '4. Bangun Pos Berburu (🏹)';
-      sub = bpHt ? 'Warga sedang membangun Pos Berburu...' : 'Klik 🏗️ Bangun → Pos Berburu untuk daging & kulit.';
+      sub = bpHt ? 'Warga sedang membangun Pos Berburu...' : '⏸ JEDA — Klik 🏗️ Bangun → Pos Berburu untuk daging & kulit.';
       state.tutorialPaused = !bpHt;
     } else if (!ck) {
       text = '5. Bangun Tempat Makan (🍲)';
-      sub = bpCk ? 'Warga sedang membangun Tempat Makan...' : 'Klik 🏗️ Bangun → Tempat Makan untuk makanan matang.';
+      sub = bpCk ? 'Warga sedang membangun Tempat Makan...' : '⏸ JEDA — Klik 🏗️ Bangun → Tempat Makan untuk makanan matang.';
       state.tutorialPaused = !bpCk;
     } else if (!hasGuard) {
       text = '6. Tugaskan 1 Penjaga (⚔️)';
-      sub = 'Ketuk Api Ungun di peta → tugaskan 1 warga sebagai Penjaga.';
+      sub = '⏸ JEDA — Ketuk Api Ungun di peta → tugaskan 1 warga sebagai Penjaga.';
       state.tutorialPaused = true;
     } else if (!night && !state.tutorialRallyDone) {
       text = '7. Menunggu Malam Tiba (🌇)';
@@ -1393,22 +1434,25 @@
       state.tutorialPaused = false;
     } else if (!state.tutorialRallyDone) {
       text = '8. Pasang Bendera Rally (🚩)';
-      sub = 'Malam tiba! Ketuk Api Ungun → klik Bendera Rally → ketuk area di peta.';
+      sub = '⏸ JEDA — Malam tiba! Ketuk Api Ungun → klik Bendera Rally → ketuk area di peta.';
       state.tutorialPaused = true;
     } else if (!state.tutorialAlertDone) {
       text = '9. Aktifkan Mode Siaga (⚔️)';
-      sub = 'Siaga memaksa seluruh penduduk untuk bertahan dari serangan. Ketuk tombol Siaga di kanan atas!';
+      sub = '⏸ JEDA — Siaga memaksa seluruh penduduk untuk bertahan dari serangan. Ketuk tombol Siaga di kanan atas!';
       state.tutorialPaused = true;
     } else {
       box.style.display = 'none';
       state.tutorialPaused = true;
-      if (!state.namedAfterTutorial && !document.getElementById('modalBackdrop').classList.contains('open')) {
+      syncSpeedButtonsUI();
+      if (!state.namedAfterTutorial && !state.namingModalShown) {
+        state.namingModalShown = true;
         openNameVillageModal();
       }
       return;
     }
     document.getElementById('questText').textContent = text;
     document.getElementById('questSub').textContent = sub;
+    syncSpeedButtonsUI();
   }
 
   function openNameVillageModal() {
@@ -1510,8 +1554,9 @@
     document.getElementById('modalBackdrop').classList.add('open');
   }
   function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
-  document.getElementById('modalClose').onclick = closeModal;
-  document.getElementById('modalBackdrop').onclick = e => { if (e.target.id === 'modalBackdrop') closeModal(); };
+  const isNamingRequired = () => state && !state.namedAfterTutorial && state.tutorialAlertDone && state.tutorialRallyDone;
+  document.getElementById('modalClose').onclick = () => { if (!isNamingRequired()) closeModal(); };
+  document.getElementById('modalBackdrop').onclick = e => { if (e.target.id === 'modalBackdrop' && !isNamingRequired()) closeModal(); };
 
   // ZONE UNLOCK MODAL
   function openZoneModal(zid) {
@@ -1559,9 +1604,11 @@
     if (val > 0) { state.inv[k] = Math.max(0, (state.inv[k] || 0) - val); openBagModal(); }
   };
 
-  // BUILD MODAL (Only show unlocked buildings!)
+  // BUILD MODAL (Only show unlocked buildings; locked to tutorial step during Steps 1-5!)
   function openBuildModal() {
-    let html = `<div class="grid-2">`;
+    const reqTut = getTutorialReqBuild();
+    let html = reqTut ? `<div class="small" style="color:#fbbf24;margin-bottom:8px;">📜 Ikuti Panduan Awal: bangun <strong>${D.BUILDINGS[reqTut].ico} ${D.BUILDINGS[reqTut].name}</strong> terlebih dahulu.</div>` : '';
+    html += `<div class="grid-2">`;
     Object.entries(D.BUILDINGS).forEach(([type, def]) => {
       if (!isBuildingUnlocked(type)) return; // Hide locked buildings!
       const count = state.buildings.filter(b => b.type === type).length;
@@ -1569,13 +1616,14 @@
       const costStr = def.coinCost ? `🪙 ${def.coinCost}` : Object.entries(cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
       const effMax = getEffectiveMaxCount(type);
       const capStr = effMax >= 9999 ? '∞' : `${count}/${effMax}`;
-      const ok = count < effMax && (!def.coinCost || state.coins >= def.coinCost);
-      html += `<div class="card">
+      const tutAllowed = !reqTut || type === reqTut;
+      const ok = tutAllowed && count < effMax && (!def.coinCost || state.coins >= def.coinCost);
+      html += `<div class="card" style="${!tutAllowed ? 'opacity:0.45;' : (reqTut === type ? 'border-color:#fbbf24;' : '')}">
         <div class="row"><strong>${def.ico} ${def.name}</strong><span class="small">${capStr} • Lv ${def.maxLv}</span></div>
         <div class="small" style="margin:4px 0 6px;">${def.desc}</div>
         <div class="row">
           <span class="small">${costStr}</span>
-          <button class="btn" ${ok ? '' : 'disabled'} onclick="window._pickBuild('${type}')">Pilih</button>
+          <button class="btn" ${ok ? '' : 'disabled'} onclick="window._pickBuild('${type}')">${tutAllowed ? 'Pilih' : 'Terkunci'}</button>
         </div>
       </div>`;
     });
@@ -1816,9 +1864,14 @@
   // =========================================================
   document.querySelectorAll('.speed-btn[data-spd]').forEach(btn => {
     btn.onclick = () => {
-      state.speed = parseInt(btn.dataset.spd, 10);
-      document.querySelectorAll('.speed-btn[data-spd]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      const targetSpd = parseInt(btn.dataset.spd, 10);
+      if (state && state.tutorialPaused && targetSpd > 0) {
+        showToast('⏸ Ikuti perintah Panduan Awal terlebih dahulu untuk melanjutkan waktu!');
+        syncSpeedButtonsUI();
+        return;
+      }
+      state.speed = targetSpd;
+      syncSpeedButtonsUI();
     };
   });
   window._prioBuild = (bid) => {
@@ -1844,7 +1897,9 @@
   };
   document.getElementById('callArmsBtn').onclick = () => {
     state.callToArms = !state.callToArms;
-    if (!state.namedAfterTutorial) state.tutorialAlertDone = true;
+    if (!state.namedAfterTutorial && state.tutorialRallyDone && isNight()) {
+      state.tutorialAlertDone = true;
+    }
     showToast(state.callToArms ? '⚔️ SIAGA DARURAT AKTIF!' : '🛡️ Siaga darurat dimatikan.');
     updateHUD();
     updateQuestBox();
@@ -1852,6 +1907,7 @@
   document.getElementById('questBox').onclick = () => {
     const qb = document.getElementById('questBox');
     qb.classList.toggle('expanded');
+    questMinimized = !qb.classList.contains('expanded');
     document.getElementById('questMinBtn').textContent = qb.classList.contains('expanded') ? '−' : '+';
   };
   document.getElementById('profileBtn').onclick = openProfileModal;

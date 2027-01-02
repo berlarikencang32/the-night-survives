@@ -149,8 +149,16 @@ window.TNS_RENDER = (() => {
       }
     });
 
+    const pad = TILE * 3;
+    const vLeft = cam.x - W / (2 * cam.zoom) - pad;
+    const vRight = cam.x + W / (2 * cam.zoom) + pad;
+    const vTop = cam.y - H / (2 * cam.zoom) - pad;
+    const vBottom = cam.y + H / (2 * cam.zoom) + pad;
+    const inView = (x, y) => x >= vLeft && x <= vRight && y >= vTop && y <= vBottom;
+
     // 4. ROADS
     state.buildings.filter(b => b.type === 'road').forEach(b => {
+      if (b.x < minX - 1 || b.x > maxX + 1 || b.y < minY - 1 || b.y > maxY + 1) return;
       const bx = b.x * TILE, by = b.y * TILE;
       const cols = ['#a16207', '#78716c', '#b45309', '#94a3b8', '#e2e8f0'];
       ctx.fillStyle = b.built ? cols[Math.min(4, b.lv - 1)] : 'rgba(56,189,248,0.3)';
@@ -159,6 +167,7 @@ window.TNS_RENDER = (() => {
 
     // 5. CARCASSES
     (state.carcasses || []).forEach(c => {
+      if (!inView(c.x, c.y)) return;
       ctx.fillStyle = 'rgba(127, 29, 29, 0.45)';
       ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = c.col || '#7f1d1d';
@@ -169,11 +178,34 @@ window.TNS_RENDER = (() => {
 
     // 6. MULTI-TILE ILLUSTRATED BUILDINGS
     state.buildings.filter(b => b.type !== 'road').forEach(b => {
+      const [bw, bh] = getSize(b.type, D);
+      if (b.x + bw < minX - 1 || b.x > maxX + 1 || b.y + bh < minY - 1 || b.y > maxY + 1) return;
       drawBuilding(ctx, b, nowSec, D);
     });
 
+    // 6B. RALLY FLAG
+    if (state.rallyPoint && inView(state.rallyPoint.x, state.rallyPoint.y)) {
+      const rx = state.rallyPoint.x, ry = state.rallyPoint.y;
+      const wave = Math.sin(nowSec * 6) * 2.5;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(rx, ry, 16 + Math.sin(nowSec * 4) * 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(rx - 1.5, ry - 26, 3, 28);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(rx + 1, ry - 26);
+      ctx.lineTo(rx + 18, ry - 20 + wave);
+      ctx.lineTo(rx + 1, ry - 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     // 7. DAYTIME ANIMALS
     (state.animals || []).forEach(a => {
+      if (!inView(a.x, a.y)) return;
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
       ctx.beginPath(); ctx.ellipse(a.x, a.y + 6, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = a.kind === 'deer' ? '#b45309' : '#e2e8f0';
@@ -183,12 +215,13 @@ window.TNS_RENDER = (() => {
 
     // 8. CHIBI VILLAGERS (Hide non-combatants sheltered inside Tent/Hut at night)
     state.villagers.forEach(v => {
-      if (v.dead || v.sheltered) return;
+      if (v.dead || v.sheltered || !inView(v.x, v.y)) return;
       drawChibiVillager(ctx, v, nowSec, D);
     });
 
     // 9. NIGHT MONSTERS & BOSSES
     state.monsters.forEach(m => {
+      if (!inView(m.x, m.y)) return;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath(); ctx.ellipse(m.x, m.y + m.r * 0.7, m.r * 0.9, m.r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = m.col;
@@ -204,6 +237,7 @@ window.TNS_RENDER = (() => {
 
     // 10. PROJECTILES
     state.projectiles.forEach(p => {
+      if (!inView(p.x, p.y)) return;
       ctx.fillStyle = p.col;
       ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
     });
@@ -224,32 +258,51 @@ window.TNS_RENDER = (() => {
 
     ctx.restore();
 
-    // 12. NIGHT HORROR OVERLAY + FIRELIGHT
-    const isNight = state.timeInDay >= D.DAY_SECONDS * D.DAY_RATIO;
-    const dusk = state.timeInDay >= D.DAY_SECONDS * (D.DAY_RATIO - 0.08);
-    const nightAlpha = isNight ? 0.68 : (dusk ? 0.28 : 0);
-    if (nightAlpha > 0) {
+    // 12. SMOOTH DAY / DUSK / NIGHT / DAWN LIGHTING + FIRELIGHT
+    const tFrac = state.timeInDay / D.DAY_SECONDS;
+    const duskStart = D.DAY_RATIO - 0.14;
+    let nightAlpha = 0, tint = '7, 10, 26';
+    if (tFrac < 0.08) {
+      // Dawn fade out (golden -> clear)
+      const k = 1 - tFrac / 0.08;
+      nightAlpha = 0.42 * k;
+      tint = '45, 24, 18';
+    } else if (tFrac >= duskStart && tFrac < D.DAY_RATIO) {
+      // Smooth sunset/dusk transition
+      const k = (tFrac - duskStart) / 0.14;
+      nightAlpha = 0.68 * k * k;
+      tint = k < 0.5 ? '90, 42, 18' : '22, 16, 40';
+    } else if (tFrac >= D.DAY_RATIO) {
+      // Full night easing slightly toward pre-dawn
+      nightAlpha = tFrac > 0.92 ? 0.68 - ((tFrac - 0.92) / 0.08) * 0.26 : 0.68;
+      tint = '7, 10, 26';
+    }
+    if (nightAlpha > 0.01) {
       ctx.save();
-      ctx.fillStyle = `rgba(7, 10, 26, ${nightAlpha})`;
+      ctx.fillStyle = `rgba(${tint}, ${nightAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'lighter';
-      state.buildings.forEach(b => {
-        if (!b.built) return;
-        if (b.type === 'bonfire' || b.type === 'watchtower' || b.type === 'decor_lantern' || b.type === 'tent') {
-          const [bw, bh] = getSize(b.type, D);
-          const sx = ((b.x + bw / 2) * TILE - cam.x) * cam.zoom + W / 2;
-          const sy = ((b.y + bh / 2) * TILE - cam.y) * cam.zoom + H / 2;
-          const flicker = Math.sin(nowSec * 9 + b.id) * 6;
-          const baseR = b.type === 'bonfire' ? (150 + b.lv * 26) : (b.type === 'tent' ? 80 : 105);
-          const rad = Math.max(10, (baseR + flicker) * cam.zoom);
-          const g = ctx.createRadialGradient(sx, sy, 4, sx, sy, rad);
-          g.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
-          g.addColorStop(0.6, 'rgba(234, 88, 12, 0.16)');
-          g.addColorStop(1, 'rgba(234, 88, 12, 0)');
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
-        }
-      });
+      const showLights = !window.TNS_QUALITY || window.TNS_QUALITY.shadows !== false;
+      if (showLights) {
+        state.buildings.forEach(b => {
+          if (!b.built) return;
+          if (b.type === 'bonfire' || b.type === 'watchtower' || b.type === 'decor_lantern' || b.type === 'tent') {
+            const [bw, bh] = getSize(b.type, D);
+            const sx = ((b.x + bw / 2) * TILE - cam.x) * cam.zoom + W / 2;
+            const sy = ((b.y + bh / 2) * TILE - cam.y) * cam.zoom + H / 2;
+            const flicker = Math.sin(nowSec * 9 + b.id) * 6;
+            const baseR = b.type === 'bonfire' ? (150 + b.lv * 26) : (b.type === 'tent' ? 80 : 105);
+            const rad = Math.max(10, (baseR + flicker) * cam.zoom);
+            if (sx + rad < 0 || sx - rad > W || sy + rad < 0 || sy - rad > H) return;
+            const g = ctx.createRadialGradient(sx, sy, 4, sx, sy, rad);
+            g.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
+            g.addColorStop(0.6, 'rgba(234, 88, 12, 0.16)');
+            g.addColorStop(1, 'rgba(234, 88, 12, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
+          }
+        });
+      }
       ctx.restore();
     }
   }
