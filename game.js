@@ -261,19 +261,23 @@
     let cap = 3; // Base camp emergency space so Day 2 5th survivor fits with Tent Lv 1 (+2 = 5)
     state.buildings.forEach(b => {
       if (!b.built) return;
-      if (b.type === 'tent') cap += 1 + b.lv;        // 2 / 3 / 4
-      else if (b.type === 'hut') cap += 2 + b.lv * 2; // 4 / 6 / 8 / 10 / 12
+      if (b.type === 'tent') cap += 1 + b.lv;  // 2 / 3 / 4
+      else if (b.type === 'hut') cap += b.lv * 2; // 2 / 4 / 6 / 8 / 10
     });
     return cap;
   }
   function getCostForLevel(type, targetLv) {
     const def = D.BUILDINGS[type];
-    const mult = Math.pow(1.45, targetLv - 1);
+    const mult = Math.pow(1.55, targetLv - 1);
     const out = {};
     for (const [k, v] of Object.entries(def.baseCost)) out[k] = Math.ceil(v * mult);
-    if (targetLv >= 3 && !out.plank && type !== 'sawmill' && type !== 'road' && type !== 'tent') out.plank = Math.ceil(4 * (targetLv - 1));
-    if (targetLv >= 4 && (type === 'hut' || type === 'wall' || type === 'watchtower' || type === 'warehouse')) out.brick = Math.ceil(5 * (targetLv - 2));
-    if (targetLv >= 5 && !out.iron && type !== 'road') out.iron = Math.ceil(3 * (targetLv - 3));
+    if (targetLv >= 2 && !out.stone && type !== 'road' && type !== 'tent' && type !== 'woodcutter' && type !== 'hunter' && type !== 'fishing_dock' && type !== 'farm' && type !== 'bonfire' && type !== 'wall') {
+      out.stone = Math.ceil(5 * (targetLv - 1));
+    }
+    if (targetLv >= 3 && !out.plank && type !== 'sawmill' && type !== 'road' && type !== 'tent') out.plank = Math.ceil(6 * (targetLv - 1));
+    if (targetLv >= 4 && (type === 'hut' || type === 'wall' || type === 'watchtower' || type === 'warehouse' || type === 'barracks' || type === 'infirmary')) out.brick = Math.ceil(6 * (targetLv - 2));
+    if (targetLv >= 5 && !out.iron && type !== 'road') out.iron = Math.ceil(4 * (targetLv - 3));
+    if (targetLv >= 6 && (type === 'wall' || type === 'watchtower' || type === 'bonfire')) out.steel = Math.ceil(3 * (targetLv - 4));
     return out;
   }
   function canAfford(cost, coinCost = 0) {
@@ -326,13 +330,31 @@
     return rd ? 1 + ([0, 0.15, 0.30, 0.45, 0.65, 0.85][rd.lv] || 0.85) : 1;
   }
 
-  // Crisp inline SVG icons for materials that lack accurate emojis (plank, hide, tanned leather, wool, cloth)
+  // Complete set of 23 crisp custom vector SVG material icons (zero emoji stickers!)
   const RES_SVG = {
-    plank: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><rect x="1" y="3" width="13" height="4.5" rx="1" fill="#c4955e" stroke="#5c3c20" stroke-width="1"/><line x1="3" y1="5.2" x2="11" y2="5.2" stroke="#8b5e34" stroke-width="0.7"/><rect x="2" y="8.2" width="13" height="4.5" rx="1" fill="#a87846" stroke="#5c3c20" stroke-width="1"/><line x1="4" y1="10.4" x2="12" y2="10.4" stroke="#6f4724" stroke-width="0.7"/></svg>',
-    leather_raw: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><path d="M3 2L8 3.2L13 2L14 7.5L12.5 14L8 12.8L3.5 14L2 7.5Z" fill="#c29464" stroke="#5c3c20" stroke-width="1"/><path d="M5 6.5Q8 8 11 6.5" fill="none" stroke="#8a5e34" stroke-width="0.9"/></svg>',
-    leather: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><rect x="2" y="3.5" width="12" height="9" rx="2" fill="#7c4524" stroke="#3b1e0d" stroke-width="1"/><rect x="3.5" y="5" width="9" height="3.2" rx="1" fill="#9a5830"/></svg>',
-    wool: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><circle cx="5.2" cy="9.2" r="3.4" fill="#f5f2eb" stroke="#94a3b8" stroke-width="0.8"/><circle cx="10.8" cy="9.2" r="3.4" fill="#f5f2eb" stroke="#94a3b8" stroke-width="0.8"/><circle cx="8" cy="6.2" r="3.8" fill="#ffffff" stroke="#94a3b8" stroke-width="0.8"/></svg>',
-    cloth: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><rect x="2" y="4" width="12" height="8" rx="2" fill="#64748b" stroke="#334155" stroke-width="1"/><rect x="3" y="6.2" width="10" height="3.6" fill="#e2e8f0"/><line x1="6.5" y1="4" x2="6.5" y2="12" stroke="#475569" stroke-width="0.8"/></svg>'
+    wood: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="1.5" y="5" width="12.5" height="6" rx="2.5" fill="#8b5e34" stroke="#472d16" stroke-width="1"/><ellipse cx="12.8" cy="8" rx="1.9" ry="2.8" fill="#d4a673" stroke="#472d16" stroke-width="0.9"/><line x1="3.5" y1="6.8" x2="9.5" y2="6.8" stroke="#6f4724" stroke-width="0.8"/></svg>',
+    plank: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="1" y="3" width="13" height="4.5" rx="1" fill="#c4955e" stroke="#5c3c20" stroke-width="1"/><line x1="3" y1="5.2" x2="11" y2="5.2" stroke="#8b5e34" stroke-width="0.7"/><rect x="2" y="8.4" width="13" height="4.5" rx="1" fill="#a87846" stroke="#5c3c20" stroke-width="1"/><line x1="4" y1="10.6" x2="12" y2="10.6" stroke="#6f4724" stroke-width="0.7"/></svg>',
+    stone: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M2 10.5L3.5 4.5L9 2.5L14 6.5L12.5 12.5L5 13Z" fill="#94a3b8" stroke="#475569" stroke-width="1"/><path d="M4.5 5.5L8.5 4.2L11 6.8" fill="none" stroke="#cbd5e1" stroke-width="1"/></svg>',
+    clay: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><ellipse cx="8" cy="8.5" rx="6" ry="4.5" fill="#a1623f" stroke="#5c341f" stroke-width="1"/><path d="M4.5 7Q7.5 5.5 11 7" fill="none" stroke="#c8835b" stroke-width="1"/></svg>',
+    brick: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="1.5" y="4.5" width="13" height="7" rx="1" fill="#b4533c" stroke="#5c261a" stroke-width="1"/><line x1="2.5" y1="6.3" x2="13.5" y2="6.3" stroke="#d97757" stroke-width="1.2"/></svg>',
+    iron_ore: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M2 11L4 3.5L11 3L14 10L8.5 13.5Z" fill="#64748b" stroke="#334155" stroke-width="1"/><circle cx="6.2" cy="6.8" r="1.7" fill="#d98a36"/><circle cx="10" cy="9.2" r="1.5" fill="#f59e0b"/></svg>',
+    iron: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M3 5L13 5L14.5 11.5L1.5 11.5Z" fill="#94a3b8" stroke="#334155" stroke-width="1"/><rect x="4" y="6.2" width="8" height="1.8" fill="#e2e8f0"/></svg>',
+    steel: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M3 5L13 5L14.5 11.5L1.5 11.5Z" fill="#475569" stroke="#1e293b" stroke-width="1"/><rect x="4" y="6.2" width="8" height="1.9" fill="#93c5fd"/></svg>',
+    meteor: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M8 1.5L13.5 5.5L11.5 13L4 12.8L2.5 5.5Z" fill="#3b0764" stroke="#a855f7" stroke-width="1"/><circle cx="8" cy="7.8" r="2.1" fill="#f97316"/><circle cx="8" cy="7.8" r="1" fill="#fde047"/></svg>',
+    raw_meat: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><ellipse cx="8" cy="8.2" rx="6.2" ry="4.4" transform="rotate(-12 8 8.2)" fill="#dc2626" stroke="#7f1d1d" stroke-width="1"/><circle cx="11.2" cy="7.2" r="1.5" fill="#fef2f2"/><path d="M4 8.5Q6.5 6.8 8.8 8.6" fill="none" stroke="#fca5a5" stroke-width="1"/></svg>',
+    raw_fish: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M1.5 8Q5.5 3.5 11 8Q5.5 12.5 1.5 8Z" fill="#38bdf8" stroke="#0369a1" stroke-width="1"/><path d="M10.8 8L14.5 4.8L14.5 11.2Z" fill="#0ea5e9" stroke="#0369a1" stroke-width="0.9"/><circle cx="4.5" cy="7.3" r="0.8" fill="#0f172a"/></svg>',
+    wheat: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><line x1="6" y1="14" x2="10" y2="2" stroke="#ca8a04" stroke-width="1.3"/><ellipse cx="6.5" cy="7.5" rx="2.1" ry="1.1" transform="rotate(-35 6.5 7.5)" fill="#facc15"/><ellipse cx="10.2" cy="5.8" rx="2.1" ry="1.1" transform="rotate(35 10.2 5.8)" fill="#facc15"/><ellipse cx="8" cy="4.2" rx="1.9" ry="1" transform="rotate(-35 8 4.2)" fill="#fde047"/></svg>',
+    flour: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M4.5 5L11.5 5L12.8 13.5L3.2 13.5Z" fill="#f5f0e1" stroke="#a89f8d" stroke-width="1"/><path d="M5.5 5L4.5 2.5L11.5 2.5L10.5 5Z" fill="#e7e0cc" stroke="#a89f8d" stroke-width="0.9"/><line x1="4.8" y1="5.2" x2="11.2" y2="5.2" stroke="#92400e" stroke-width="1.2"/></svg>',
+    food: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M2 7.5H14A6 6 0 0 1 2 7.5Z" fill="#78350f" stroke="#451a03" stroke-width="1"/><rect x="2.5" y="6.2" width="11" height="2" rx="1" fill="#f59e0b"/><path d="M5.5 4.2Q6 2.5 5.5 1.8M8 4.2Q8.5 2.5 8 1.8M10.5 4.2Q11 2.5 10.5 1.8" fill="none" stroke="#e2e8f0" stroke-width="0.9"/></svg>',
+    leather_raw: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M3 2L8 3.2L13 2L14 7.5L12.5 14L8 12.8L3.5 14L2 7.5Z" fill="#c29464" stroke="#5c3c20" stroke-width="1"/><path d="M5 6.5Q8 8 11 6.5" fill="none" stroke="#8a5e34" stroke-width="0.9"/></svg>',
+    leather: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="2" y="3.5" width="12" height="9" rx="2" fill="#7c4524" stroke="#3b1e0d" stroke-width="1"/><rect x="3.5" y="5" width="9" height="3.2" rx="1" fill="#9a5830"/></svg>',
+    wool: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><circle cx="5.2" cy="9.2" r="3.4" fill="#f5f2eb" stroke="#94a3b8" stroke-width="0.8"/><circle cx="10.8" cy="9.2" r="3.4" fill="#f5f2eb" stroke="#94a3b8" stroke-width="0.8"/><circle cx="8" cy="6.2" r="3.8" fill="#ffffff" stroke="#94a3b8" stroke-width="0.8"/></svg>',
+    cloth: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="2" y="4" width="12" height="8" rx="2" fill="#64748b" stroke="#334155" stroke-width="1"/><rect x="3" y="6.2" width="10" height="3.6" fill="#e2e8f0"/><line x1="6.5" y1="4" x2="6.5" y2="12" stroke="#475569" stroke-width="0.8"/></svg>',
+    bone: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="4" y="6.3" width="8" height="3.4" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.6"/><circle cx="3.8" cy="6.2" r="1.9" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.7"/><circle cx="3.8" cy="9.8" r="1.9" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.7"/><circle cx="12.2" cy="6.2" r="1.9" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.7"/><circle cx="12.2" cy="9.8" r="1.9" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.7"/></svg>',
+    herb: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M8 13.5Q4 9.5 3 4Q8 4 8 8.5Z" fill="#22c55e" stroke="#14532d" stroke-width="0.9"/><path d="M8 13.5Q12 9.5 13 4Q8 4 8 8.5Z" fill="#16a34a" stroke="#14532d" stroke-width="0.9"/></svg>',
+    poison_plant: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><path d="M8 13.5V7" stroke="#581c87" stroke-width="1.3"/><circle cx="8" cy="6" r="4.3" fill="#9333ea" stroke="#3b0764" stroke-width="1"/><circle cx="6.5" cy="4.8" r="1.1" fill="#f0abfc"/><circle cx="9.6" cy="6.6" r="0.9" fill="#f0abfc"/></svg>',
+    medicine: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="6" y="2" width="4" height="3.2" rx="0.8" fill="#cbd5e1" stroke="#334155" stroke-width="0.8"/><path d="M5.5 5H10.5L12.5 13Q8 14.5 3.5 13Z" fill="#4ade80" stroke="#14532d" stroke-width="1"/><line x1="6.5" y1="9.2" x2="9.5" y2="9.2" stroke="#ffffff" stroke-width="1.2"/><line x1="8" y1="7.7" x2="8" y2="10.7" stroke="#ffffff" stroke-width="1.2"/></svg>',
+    poison_vial: '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px;"><rect x="6" y="2" width="4" height="3.2" rx="0.8" fill="#d8b4fe" stroke="#3b0764" stroke-width="0.8"/><path d="M5.5 5H10.5L12.5 13Q8 14.5 3.5 13Z" fill="#a855f7" stroke="#3b0764" stroke-width="1"/><circle cx="7.2" cy="9.5" r="1" fill="#f0abfc"/><circle cx="9.2" cy="11.2" r="0.7" fill="#f0abfc"/></svg>'
   };
   function resIco(k) { return RES_SVG[k] || (D.RESOURCES[k]?.ico || ''); }
 
@@ -528,8 +550,15 @@
   }
 
   function getBuildTime(type, lv = 1) {
-    const base = type === 'road' ? 2.5 : (type === 'wall' ? 4 : (type === 'bonfire' ? 6 : (type === 'tent' ? 8 : (type === 'trade_port' || type === 'barracks' ? 24 : 14))));
-    return base * (1 + (lv - 1) * 0.45);
+    let base = 26;
+    if (type === 'road') base = 3;
+    else if (type === 'wall') base = 6;
+    else if (type === 'bonfire' || type === 'tent') base = 18;
+    else if (type === 'woodcutter' || type === 'hunter' || type === 'cookhouse' || type === 'hut' || type === 'warehouse' || type === 'fishing_dock' || type === 'well') base = 25;
+    else if (type === 'sawmill' || type === 'mine' || type === 'brick_kiln' || type === 'farm' || type === 'workshop' || type === 'ranch' || type === 'tannery' || type === 'watchtower') base = 36;
+    else if (type === 'bridge_river' || type === 'bridge_cliff') base = 42;
+    else if (type === 'windmill' || type === 'weaver' || type === 'smelter' || type === 'blacksmith' || type === 'apothecary' || type === 'infirmary' || type === 'barracks' || type === 'trade_port') base = 48;
+    return base * Math.pow(1.55, Math.max(0, lv - 1));
   }
   function getEnergyDrainPerSec(lv) {
     // Lv 1 = 16 game hours (160s), Lv 24 = 22 game hours (220s)
@@ -590,6 +619,14 @@
     const wLabel = tr('w_' + state.weather, state.weather === 'storm' ? 'Badai' : (state.weather === 'rain' ? 'Hujan' : 'Cerah'));
     saveToSlot(state.slot, true);
     showToast(`${wIcon} ${tr('day', 'Hari')} ${state.day} — ${wLabel} (Auto-Saved)`);
+
+    // Camp naming modal now appears calmly on Day 2 morning instead of interrupting Day 1 night alert!
+    if (state.day >= 2 && !state.namedAfterTutorial && !state.namingModalShown) {
+      state.namingModalShown = true;
+      state.tutorialPaused = true;
+      syncSpeedButtonsUI();
+      openNameVillageModal();
+    }
   }
 
   function openRecruitModal() {
@@ -922,12 +959,15 @@
         return;
       }
 
-      // Idle villagers: Gather/Haul materials to Blueprint OR Upgrading building, then Hammer!
-      const upgradingList = state.buildings.filter(b => b.built && b.upgrading);
-      const buildJobs = unbuilt.concat(upgradingList);
-      if (!jobB && buildJobs.length > 0) {
+      // Idle villagers OR workers whose assigned building is actively upgrading (paused buildings are skipped!)
+      const activeUnbuilt = unbuilt.filter(b => !b.paused);
+      const upgradingList = state.buildings.filter(b => b.built && b.upgrading && !b.paused);
+      const buildJobs = activeUnbuilt.concat(upgradingList);
+      const myUpgradingJob = jobB && jobB.upgrading && !jobB.paused ? jobB : null;
+      const canHelpBuild = (!jobB && buildJobs.length > 0) || !!myUpgradingJob;
+      if (canHelpBuild) {
         const prioJobs = buildJobs.filter(b => b.priorityBuild);
-        const tb = nearestBuilding(v, prioJobs.length ? prioJobs : buildJobs);
+        const tb = myUpgradingJob || nearestBuilding(v, prioJobs.length ? prioJobs : buildJobs);
         const isUp = !!tb.upgrading && tb.built;
         const tc = bCenter(tb);
         const [tbw, tbh] = getSize(tb.type);
@@ -1007,20 +1047,22 @@
             v.energy = Math.max(0, v.energy - 2 * dt);
             gainXp(v, 3 * dt);
             if (isUp) {
-              const upTime = Math.max(4, getBuildTime(tb.type, tb.lv + 1) * 0.75);
+              const upTime = Math.max(6, getBuildTime(tb.type, tb.lv + 1));
               tb.upgradeProg = (tb.upgradeProg || 0) + ((0.85 + v.str * 0.08) * toolB * dt) / upTime;
               if (tb.upgradeProg >= 1) {
-                tb.upgrading = false; tb.upgradeProg = 0; tb.upNeeded = null; tb.upDelivered = null; tb.priorityBuild = false;
+                tb.upgrading = false; tb.upgradeProg = 0; tb.upNeeded = null; tb.upDelivered = null; tb.paused = false; tb.priorityBuild = false;
                 tb.lv += 1; tb.maxHp = 120 + tb.lv * 45; tb.hp = tb.maxHp;
                 gainVillageXp(10 * tb.lv);
                 if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
                 showToast(`⬆️ ${D.BUILDINGS[tb.type].name} selesai di-upgrade ke Lv ${tb.lv}!`);
               }
             } else {
-              const tutBoost = !state.namedAfterTutorial ? 2.4 : 1.0;
-              tb.buildProg += (0.16 + v.str * 0.015) * toolB * tutBoost * dt;
+              // Fast 2-3s build strictly for the 4 initial tutorial buildings only!
+              const isTutBuild = !state.tutorialBuildDone && ['bonfire', 'tent', 'woodcutter', 'hunter'].includes(tb.type);
+              const bTime = isTutBuild ? 2.5 : Math.max(3, getBuildTime(tb.type, 1));
+              tb.buildProg += ((0.85 + v.str * 0.08) * toolB * dt) / bTime;
               if (!tb.built && tb.buildProg >= 1) {
-                tb.buildProg = 1; tb.built = true; tb.priorityBuild = false;
+                tb.buildProg = 1; tb.built = true; tb.paused = false; tb.priorityBuild = false;
                 const [bw, bh] = getSize(tb.type);
                 if (tb.type !== 'road' && tb.type !== 'bridge_river' && tb.type !== 'bridge_cliff') {
                   state.villagers.forEach(vl => {
@@ -1090,8 +1132,8 @@
         return;
       }
 
-      // Hunter AI: Harvest ALL reachable Carcasses FIRST, then hunt daytime animals!
-      if (jobB && jobB.type === 'hunter') {
+      // Hunter AI: Harvest ALL reachable Carcasses FIRST, then hunt daytime animals! (Paused while upgrading!)
+      if (jobB && !jobB.upgrading && jobB.type === 'hunter') {
         v.state = 'work';
         const reachableC = (state.carcasses || []).filter(c => {
           const cx = Math.floor(c.x / TILE), cy = Math.floor(c.y / TILE);
@@ -1128,8 +1170,8 @@
         }
       }
 
-      // Standard Job Work
-      if (jobB && !isGuard) {
+      // Standard Job Work (stops immediately while building is upgrading!)
+      if (jobB && !jobB.upgrading && !isGuard) {
         v.state = 'work';
         const bx = (jobB.x + 0.5) * TILE, by = (jobB.y + 0.5) * TILE;
         if (dist(v.x, v.y, bx, by) > 28) moveToward(v, bx, by, dt);
@@ -1162,6 +1204,7 @@
   }
 
   function produceFromBuilding(b, carryMult) {
+    if (!b || !b.built || b.upgrading) return;
     const nearWell = state.buildings.some(w => w.built && w.type === 'well' && dist(w.x, w.y, b.x, b.y) <= 5);
     const wellMult = (nearWell && (b.type === 'farm' || b.type === 'ranch')) ? 1.25 : 1;
     const amt = Math.max(1, Math.round((1 + b.lv * 0.55) * carryMult * wellMult));
@@ -1874,14 +1917,22 @@
       sub = '⏸ JEDA — Siaga memaksa seluruh penduduk untuk bertahan dari serangan. Ketuk tombol Siaga di kanan atas!';
       state.tutorialPaused = true;
     } else {
+      // Night alert tutorial completed on Day 1 -> let the night fight continue uninterrupted!
+      // Camp naming modal opens calmly on Day 2 morning via onNewDay().
       box.style.display = 'none';
-      state.tutorialPaused = true;
+      state.tutorialBuildDone = true;
+      state.tutorialPaused = false;
       syncSpeedButtonsUI();
-      if (!state.namedAfterTutorial && !state.namingModalShown) {
+      if (state.day >= 2 && !state.namedAfterTutorial && !state.namingModalShown) {
         state.namingModalShown = true;
+        state.tutorialPaused = true;
+        syncSpeedButtonsUI();
         openNameVillageModal();
       }
       return;
+    }
+    if (!state.tutorialBuildDone && hasBuilt('bonfire') && hasBuilt('tent') && hasBuilt('woodcutter') && hasBuilt('hunter')) {
+      state.tutorialBuildDone = true;
     }
     document.getElementById('questText').textContent = text;
     document.getElementById('questSub').textContent = sub;
@@ -1890,7 +1941,7 @@
 
   function openNameVillageModal() {
     openModal(tr('camp_title', 'Kamp Ini Bertahan!'), `<div class="card">
-      <div class="small" style="margin-bottom:8px;">${tr('camp_sub', 'Perkuat desa dan bertahan dari serangan monster.')}</div>
+      <div class="small" style="margin-bottom:8px;">${tr('camp_prompt', 'Berikan nama untuk kamp mu')}</div>
       <div class="row">
         <input type="text" id="villageNameInput" placeholder="${tr('camp_placeholder', 'Masukkan Nama Kamp')}" value="${state.villageName || ''}" maxlength="24" style="flex:1;background:#1e293b;border:1px solid #475569;color:#fff;padding:7px 10px;border-radius:8px;font-size:13px;" />
         <button class="btn btn-success" onclick="window._saveVillageName()">${tr('camp_start', 'Mulai')}</button>
@@ -1902,8 +1953,16 @@
     if (inp && inp.value.trim()) state.villageName = inp.value.trim();
     else state.villageName = 'Kamp Penyintas';
     state.namedAfterTutorial = true;
+    // Show goal popup after naming the camp!
+    openModal(`🏡 ${state.villageName}`, `<div class="card" style="text-align:center;">
+      <p style="margin:6px 0 12px;font-size:13px;line-height:1.5;">${tr('camp_sub', 'Perkuat desa dan bertahan dari serangan monster.')}</p>
+      <button class="btn btn-success" onclick="window._finishCampIntro()">Siap!</button>
+    </div>`);
+  };
+  window._finishCampIntro = () => {
     state.tutorialPaused = false;
     closeModal();
+    syncSpeedButtonsUI();
     showToast(`🏡 Selamat memimpin ${state.villageName}!`);
   };
 
@@ -2068,7 +2127,7 @@
     document.getElementById('modalBackdrop').classList.add('open');
   }
   function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
-  const isNamingRequired = () => state && !state.namedAfterTutorial && state.tutorialAlertDone && state.tutorialRallyDone;
+  const isNamingRequired = () => state && state.day >= 2 && state.namingModalShown && !state.namedAfterTutorial;
   document.getElementById('modalClose').onclick = () => { if (!isNamingRequired()) closeModal(); };
   document.getElementById('modalBackdrop').onclick = e => { if (e.target.id === 'modalBackdrop' && !isNamingRequired()) closeModal(); };
 
@@ -2095,22 +2154,27 @@
     showToast(`🎉 ${z.name} selesai! Wilayah baru telah terbuka!`);
   };
 
-  // BAG MODAL
+  // BAG MODAL — ONLY show materials with qty > 0!
   function openBagModal() {
     const used = getStorageUsed(), cap = getStorageCap();
     let html = `<div class="card"><div class="row"><strong>Kapasitas Gudang</strong><span>${used} / ${cap}</span></div>
       <div class="bar-wrap" style="margin-top:5px;"><div class="bar-fill" style="width:${Math.min(100, used/cap*100)}%;background:${used>=cap?'#ef4444':'#22c55e'};"></div></div>
       <div class="small" style="margin-top:5px;">🪙 Koin: <strong>${state.coins}</strong> (Tanpa Batas)</div></div>`;
+    let shown = 0;
     Object.entries(D.RESOURCES).forEach(([k, info]) => {
       const qty = Math.floor(state.inv[k] || 0);
-      if (qty <= 0 && !['wood','stone','food','plank','brick','iron'].includes(k)) return;
+      if (qty <= 0) return;
+      shown++;
       html += `<div class="card row">
         <div><strong>${resIco(k)} ${info.name}</strong> <span class="tag">${qty}</span></div>
         <div class="row">
-          <button class="btn btn-danger" ${qty <= 0 ? 'disabled' : ''} onclick="window._askDiscard('${k}')">Buang</button>
+          <button class="btn btn-danger" onclick="window._askDiscard('${k}')">Buang</button>
         </div>
       </div>`;
     });
+    if (shown === 0) {
+      html += `<div class="card small" style="text-align:center;padding:16px;">Belum ada material di gudang.</div>`;
+    }
     openModal('🎒 Tas & Penyimpanan Gudang', html);
   }
   window._askDiscard = (k) => {
@@ -2150,6 +2214,20 @@
     }, 'Ya, Buang', () => openBagModal());
   };
 
+  // Helper: Clear material breakdown rows with custom SVG image + name + have/need or delivered/need!
+  function renderMatRows(costMap, deliveredMap = null) {
+    return Object.entries(costMap || {}).map(([k, need]) => {
+      const info = D.RESOURCES[k] || { name: k };
+      const have = deliveredMap ? Math.min(need, Math.floor(deliveredMap[k] || 0)) : Math.floor(state.inv[k] || 0);
+      const ok = have >= need;
+      const col = ok ? '#4ade80' : '#f87171';
+      return `<div class="row" style="justify-content:space-between;padding:2px 0;font-size:11.5px;">
+        <span>${resIco(k)} ${info.name}</span>
+        <strong style="color:${col};">${have} / ${need}${!deliveredMap && !ok ? ` (kurang ${need - have})` : ''}</strong>
+      </div>`;
+    }).join('');
+  }
+
   // Upgrade Benefits Preview (shows exact before -> after stats!)
   function getUpgradePreview(b) {
     const def = D.BUILDINGS[b.type];
@@ -2159,7 +2237,7 @@
       lines.push(`Penyimpanan: +${40 + b.lv * 25} → +${40 + nextLv * 25}`);
       lines.push(`Hunian: ${1 + b.lv} → ${1 + nextLv} warga`);
     } else if (b.type === 'hut') {
-      lines.push(`Hunian: ${2 + b.lv * 2} → ${2 + nextLv * 2} warga`);
+      lines.push(`Hunian: ${b.lv * 2} → ${nextLv * 2} warga`);
       lines.push(`Pemulihan HP/Energi: +${8 + b.lv * 5}/dtk → +${8 + nextLv * 5}/dtk`);
     } else if (b.type === 'warehouse') {
       lines.push(`Penyimpanan: +${b.lv * 150} → +${nextLv * 150}`);
@@ -2233,38 +2311,57 @@
     const def = D.BUILDINGS[b.type];
     const diff = D.DIFFICULTIES[state.difficulty];
     const nextCost = b.lv < def.maxLv ? getCostForLevel(b.type, b.lv + 1) : null;
-    const nextStr = nextCost ? Object.entries(nextCost).map(([k, v]) => `${resIco(k)}${v}`).join(' ') : 'MAX';
-    let upBox = '';
-    if (b.upgrading) {
+    let statusBox = '';
+    if (!b.built) {
+      const needMap = b.needed || {};
+      const delMap = b.delivered || {};
+      const allDel = Object.keys(needMap).every(k => (delMap[k] || 0) >= needMap[k]);
+      const pct = allDel ? Math.round((b.buildProg || 0) * 100) : 0;
+      statusBox = `<div class="card" style="background:rgba(15,23,42,0.55);border-color:${b.paused ? 'rgba(148,163,184,0.45)' : 'rgba(56,189,248,0.45)'};margin-top:8px;">
+        <div class="row"><strong style="font-size:12px;">${b.paused ? '⏸️ Dijeda' : (allDel ? `🔨 Membangun (${pct}%)` : '🚚 Mengantar Material')}</strong>
+          <span style="display:flex;gap:5px;">
+            <button class="btn btn-sec" onclick="window._togglePauseBld(${b.id})">${b.paused ? '▶️ Lanjut' : '⏸️ Jeda'}</button>
+            <button class="btn btn-danger" onclick="window._cancelBuild(${b.id})">❌ Batalkan</button>
+          </span></div>
+        <div style="margin-top:6px;">${renderMatRows(needMap, delMap) || '<div class="small">Menunggu pekerja menyelesaikan konstruksi...</div>'}</div>
+        <div class="bar-wrap" style="margin-top:6px;"><div class="bar-fill" style="width:${pct}%;background:${b.paused ? '#64748b' : '#22c55e'};"></div></div>
+      </div>`;
+    } else if (b.upgrading) {
       const upNeed = b.upNeeded || {};
       const upDel = b.upDelivered || {};
-      const matLines = Object.entries(upNeed).map(([k, v]) => `${resIco(k)} ${Math.min(v, upDel[k] || 0)}/${v}`).join(' • ');
       const allDel = Object.keys(upNeed).every(k => (upDel[k] || 0) >= upNeed[k]);
-      upBox = `<div class="card" style="background:rgba(15,23,42,0.55);border-color:rgba(245,158,11,0.45);margin-top:8px;">
-        <div class="row"><strong style="font-size:12px;">🔨 Upgrade ke Lv ${b.lv + 1} (${allDel ? Math.round((b.upgradeProg || 0) * 100) + '%' : 'Antar Material'})</strong>
-          <button class="btn btn-sec" onclick="window._cancelUp(${b.id})">Batal</button></div>
-        <div class="small" style="margin-top:4px;">${matLines || 'Menunggu pekerja menyelesaikan upgrade...'}</div>
-        <div class="bar-wrap" style="margin-top:5px;"><div class="bar-fill" style="width:${allDel ? Math.round((b.upgradeProg || 0) * 100) : 0}%;background:#f59e0b;"></div></div>
+      const pct = allDel ? Math.round((b.upgradeProg || 0) * 100) : 0;
+      statusBox = `<div class="card" style="background:rgba(15,23,42,0.55);border-color:${b.paused ? 'rgba(148,163,184,0.45)' : 'rgba(245,158,11,0.45)'};margin-top:8px;">
+        <div class="row"><strong style="font-size:12px;">${b.paused ? '⏸️ Upgrade Dijeda' : `🔨 Upgrade ke Lv ${b.lv + 1} (${allDel ? pct + '%' : 'Antar Material'})`}</strong>
+          <span style="display:flex;gap:5px;">
+            <button class="btn btn-sec" onclick="window._togglePauseBld(${b.id})">${b.paused ? '▶️ Lanjut' : '⏸️ Jeda'}</button>
+            <button class="btn btn-danger" onclick="window._cancelUp(${b.id})">❌ Batalkan</button>
+          </span></div>
+        <div style="margin-top:6px;">${renderMatRows(upNeed, upDel) || '<div class="small">Menunggu pekerja menyelesaikan upgrade...</div>'}</div>
+        <div class="bar-wrap" style="margin-top:6px;"><div class="bar-fill" style="width:${pct}%;background:${b.paused ? '#64748b' : '#f59e0b'};"></div></div>
+        <div class="small" style="margin-top:4px;opacity:0.78;">*Produksi berhenti sementara — pekerja bangunan ini ikut membantu upgrade.</div>
       </div>`;
     } else if (nextCost && b.built) {
       const perks = getUpgradePreview(b);
-      upBox = `<div class="card" style="background:rgba(15,23,42,0.45);border-color:rgba(56,189,248,0.3);margin-top:8px;">
+      statusBox = `<div class="card" style="background:rgba(15,23,42,0.45);border-color:rgba(56,189,248,0.3);margin-top:8px;">
         <div class="small" style="color:#7dd3fc;font-weight:700;margin-bottom:3px;">⬆️ Keuntungan Lv ${b.lv} → Lv ${b.lv + 1}:</div>
         <div class="small" style="line-height:1.45;">${perks.map(p => `• ${p}`).join('<br>')}</div>
-        <div class="small" style="margin-top:4px;opacity:0.75;">Pekerja bebas akan mengantar material (${nextStr}) & mengerjakan upgrade.</div>
+        <div class="small" style="color:#fde68a;font-weight:700;margin:7px 0 3px;">📦 Kebutuhan Material (Gudang / Butuh):</div>
+        ${renderMatRows(nextCost)}
+        <div class="small" style="margin-top:4px;opacity:0.72;">*Pekerja akan mengantar material & mengerjakan upgrade.</div>
       </div>`;
     }
     let html = `<div class="card">
       <div class="row"><strong>${def.ico} ${def.name} (Lv ${b.lv})</strong><span class="tag">HP ${Math.ceil(b.hp)}/${b.maxHp}</span></div>
       <p class="small" style="margin:5px 0;">${def.desc}</p>
-      ${upBox}
+      ${statusBox}
       <div class="row" style="margin-top:8px;">
-        ${nextCost && !b.upgrading ? `<button class="btn" ${b.built ? '' : 'disabled'} onclick="window._upBld(${b.id})">Upgrade (${nextStr})</button>` : (!nextCost ? `<span class="tag">Level Maksimal</span>` : '')}
-        ${!b.built || b.upgrading ? `<button class="btn btn-success" onclick="window._prioBuild(${b.id})">${b.priorityBuild ? '⭐ Prioritas Aktif' : '⭐ Prioritas Pekerja'}</button>` : ''}
+        ${nextCost && b.built && !b.upgrading ? `<button class="btn" onclick="window._upBld(${b.id})">⬆️ Upgrade ke Lv ${b.lv + 1}</button>` : (!nextCost ? `<span class="tag">Level Maksimal</span>` : '')}
+        ${(!b.built || b.upgrading) && !b.paused ? `<button class="btn btn-success" onclick="window._prioBuild(${b.id})">${b.priorityBuild ? '⭐ Prioritas Aktif' : '⭐ Prioritas Pekerja'}</button>` : ''}
         ${b.type === 'bonfire' && b.built ? `<button class="btn btn-sec" onclick="window._startRally()">🚩 Bendera Rally</button>` : ''}
         ${b.type === 'wall' && b.built && b.hp < b.maxHp ? `<button class="btn btn-success" onclick="window._prioRepairWalls()">🔧 Prioritas Perbaikan (Semua Dinding)</button>` : ''}
         ${state.bossDefeated100 ? `<button class="btn btn-sec" onclick="window._relocBld(${b.id})">Pindahkan</button>` : ''}
-        ${b.type !== 'bonfire' ? `<button class="btn btn-danger" onclick="window._delBld(${b.id})">Hancurkan (Refund ${Math.round(diff.refund*100)}%)</button>` : ''}
+        ${b.built && b.type !== 'bonfire' ? `<button class="btn btn-danger" onclick="window._delBld(${b.id})">Hancurkan (Refund ${Math.round(diff.refund*100)}%)</button>` : ''}
       </div>
     </div>`;
     if (def.workers > 0 && b.built) {
@@ -2293,7 +2390,7 @@
 
     // Manual Resident Assignment for Tent & Hut!
     if ((b.type === 'tent' || b.type === 'hut') && b.built) {
-      const maxRes = b.type === 'tent' ? (1 + b.lv) : (2 + b.lv * 2);
+      const maxRes = b.type === 'tent' ? (1 + b.lv) : (b.lv * 2);
       const residents = state.villagers.filter(v => !v.dead && v.homeBuildingId === b.id);
       const others = state.villagers.filter(v => !v.dead && !v.homeBuildingId);
       html += `<div class="card"><strong>🏠 Penghuni (${residents.length}/${maxRes})</strong>`;
@@ -2321,11 +2418,32 @@
     if (v) v.homeBuildingId = bid;
     openBuildingModal(reopen);
   };
+  window._togglePauseBld = (bid) => {
+    const b = state.buildings.find(x => x.id === bid);
+    if (!b || (b.built && !b.upgrading)) return;
+    b.paused = !b.paused;
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
+    showToast(b.paused ? `⏸️ ${D.BUILDINGS[b.type].name} dijeda.` : `▶️ ${D.BUILDINGS[b.type].name} dilanjutkan.`);
+    openBuildingModal(bid);
+  };
+  window._cancelBuild = (bid) => {
+    const b = state.buildings.find(x => x.id === bid);
+    if (!b || b.built) return;
+    const def = D.BUILDINGS[b.type];
+    openConfirmModal('⚠️ Batalkan Pembangunan?', `Yakin membatalkan <strong>${def.ico} ${def.name}</strong>? Semua material yang sudah diantar akan dikembalikan 100% ke Gudang.`, () => {
+      if (b.delivered) {
+        for (const [k, v] of Object.entries(b.delivered)) { if (v > 0) addResource(k, v); }
+      }
+      state.buildings = state.buildings.filter(x => x.id !== bid);
+      showToast(`Pembangunan ${def.name} dibatalkan (material dikembalikan).`);
+    }, 'Ya, Batalkan', () => openBuildingModal(bid));
+  };
   window._upBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
     if (!b || !b.built || b.upgrading) return;
     const cost = getCostForLevel(b.type, b.lv + 1);
     b.upgrading = true;
+    b.paused = false;
     b.upgradeProg = 0;
     b.upNeeded = { ...cost };
     b.upDelivered = {};
@@ -2336,18 +2454,20 @@
   window._cancelUp = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
     if (!b || !b.upgrading) return;
-    // Refund any delivered upgrade materials back to Village Storage!
-    if (b.upDelivered) {
-      for (const [k, v] of Object.entries(b.upDelivered)) {
-        if (v > 0) {
-          addResource(k, v);
-          if (b.spent && b.spent[k]) b.spent[k] = Math.max(0, b.spent[k] - v);
+    const def = D.BUILDINGS[b.type];
+    openConfirmModal('⚠️ Batalkan Upgrade?', `Yakin membatalkan upgrade <strong>${def.ico} ${def.name}</strong>? Semua material yang sudah diantar akan dikembalikan 100% ke Gudang.`, () => {
+      if (b.upDelivered) {
+        for (const [k, v] of Object.entries(b.upDelivered)) {
+          if (v > 0) {
+            addResource(k, v);
+            if (b.spent && b.spent[k]) b.spent[k] = Math.max(0, b.spent[k] - v);
+          }
         }
       }
-    }
-    b.upgrading = false; b.upgradeProg = 0; b.upNeeded = null; b.upDelivered = null; b.priorityBuild = false;
-    showToast(`Upgrade ${D.BUILDINGS[b.type].name} dibatalkan (material yang sudah diantar dikembalikan).`);
-    openBuildingModal(bid);
+      b.upgrading = false; b.paused = false; b.upgradeProg = 0; b.upNeeded = null; b.upDelivered = null; b.priorityBuild = false;
+      showToast(`Upgrade ${def.name} dibatalkan (material dikembalikan).`);
+      openBuildingModal(bid);
+    }, 'Ya, Batalkan', () => openBuildingModal(bid));
   };
   window._delBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);

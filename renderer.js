@@ -1092,8 +1092,13 @@ window.TNS_RENDER = (() => {
       if (b.needed) for (const [k, v] of Object.entries(b.needed)) { totNeed += v; totDel += Math.min(v, (b.delivered && b.delivered[k]) || 0); }
       const matPct = totNeed > 0 ? totDel / totNeed : 1;
       ctx.fillStyle = '#0f172a'; ctx.fillRect(bx + 4, by - 9, bw - 8, 5);
-      ctx.fillStyle = matPct < 1 ? '#38bdf8' : '#22c55e';
+      ctx.fillStyle = b.paused ? '#64748b' : (matPct < 1 ? '#38bdf8' : '#22c55e');
       ctx.fillRect(bx + 4, by - 9, (bw - 8) * (matPct < 1 ? matPct : b.buildProg), 5);
+      if (b.paused) {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(cx - 3.5, by - 19, 2.5, 7);
+        ctx.fillRect(cx + 1.0, by - 19, 2.5, 7);
+      }
       ctx.restore();
       return;
     }
@@ -1602,8 +1607,13 @@ window.TNS_RENDER = (() => {
       if (b.upNeeded) for (const [k, v] of Object.entries(b.upNeeded)) { totNeed += v; totDel += Math.min(v, (b.upDelivered && b.upDelivered[k]) || 0); }
       const matPct = totNeed > 0 ? totDel / totNeed : 1;
       ctx.fillStyle = '#0f172a'; ctx.fillRect(bx + 4, by - 16, bw - 8, 5);
-      ctx.fillStyle = matPct < 1 ? '#38bdf8' : '#f59e0b';
+      ctx.fillStyle = b.paused ? '#64748b' : (matPct < 1 ? '#38bdf8' : '#f59e0b');
       ctx.fillRect(bx + 4, by - 16, (bw - 8) * (matPct < 1 ? matPct : Math.min(1, b.upgradeProg || 0)), 5);
+      if (b.paused) {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(cx - 3.5, by - 26, 2.5, 7);
+        ctx.fillRect(cx + 1.0, by - 26, 2.5, 7);
+      }
     }
   }
 
@@ -1620,43 +1630,121 @@ window.TNS_RENDER = (() => {
   function drawMiniResIcon(ctx, key, x, y) {
     ctx.save();
     ctx.translate(x, y);
-    if (key === 'plank') {
-      // Stacked sawn wooden planks with grain lines
-      ctx.fillStyle = '#c4955e'; ctx.strokeStyle = '#5c3c20'; ctx.lineWidth = 0.8;
-      ctx.fillRect(-5.5, -3.5, 11, 3.2); ctx.strokeRect(-5.5, -3.5, 11, 3.2);
-      ctx.fillStyle = '#a87846';
-      ctx.fillRect(-4.5, -0.3, 11, 3.2); ctx.strokeRect(-4.5, -0.3, 11, 3.2);
-      ctx.restore(); return true;
-    }
-    if (key === 'leather_raw') {
-      // Stretched raw animal hide
-      ctx.fillStyle = '#b98b5b'; ctx.strokeStyle = '#5c3c20'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(4, -4); ctx.lineTo(5, 0); ctx.lineTo(3.5, 4); ctx.lineTo(-3.5, 4); ctx.lineTo(-5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.restore(); return true;
-    }
-    if (key === 'leather') {
-      // Folded rich tanned leather sheet
-      ctx.fillStyle = '#7c4524'; ctx.strokeStyle = '#3b1e0d'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.roundRect(-5, -3.2, 10, 6.4, 1.5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#9a5830'; ctx.fillRect(-4, -2.2, 8, 2.2);
-      ctx.restore(); return true;
-    }
-    if (key === 'wool') {
-      // Fluffy raw white wool tuft
-      ctx.fillStyle = '#f5f2eb'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.arc(-2.5, 0.5, 3, 0, Math.PI * 2);
-      ctx.arc(2.5, 0.5, 3, 0, Math.PI * 2);
-      ctx.arc(0, -1.8, 3.3, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.restore(); return true;
-    }
-    if (key === 'cloth') {
-      // Folded woven cloth roll
-      ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.roundRect(-5, -3, 10, 6, 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(-4.2, -1.2, 8.4, 2.4);
-      ctx.restore(); return true;
+    ctx.lineWidth = 0.8;
+    switch (key) {
+      case 'wood':
+        ctx.fillStyle = '#8b5e34'; ctx.strokeStyle = '#472d16';
+        ctx.beginPath(); ctx.roundRect(-5.5, -2.5, 11, 5, 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d4a673'; ctx.beginPath(); ctx.ellipse(4.5, 0, 1.4, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return true;
+      case 'plank':
+        ctx.fillStyle = '#c4955e'; ctx.strokeStyle = '#5c3c20';
+        ctx.fillRect(-5.5, -3.5, 11, 3.2); ctx.strokeRect(-5.5, -3.5, 11, 3.2);
+        ctx.fillStyle = '#a87846';
+        ctx.fillRect(-4.5, -0.3, 11, 3.2); ctx.strokeRect(-4.5, -0.3, 11, 3.2);
+        ctx.restore(); return true;
+      case 'stone':
+        ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#475569';
+        ctx.beginPath(); ctx.moveTo(-5, 2); ctx.lineTo(-4, -3); ctx.lineTo(1, -4.5); ctx.lineTo(5, -1); ctx.lineTo(4, 3.5); ctx.lineTo(-3, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore(); return true;
+      case 'clay':
+        ctx.fillStyle = '#a1623f'; ctx.strokeStyle = '#5c341f';
+        ctx.beginPath(); ctx.ellipse(0, 0.5, 5.2, 3.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore(); return true;
+      case 'brick':
+        ctx.fillStyle = '#b4533c'; ctx.strokeStyle = '#5c261a';
+        ctx.fillRect(-5.2, -3, 10.4, 5.8); ctx.strokeRect(-5.2, -3, 10.4, 5.8);
+        ctx.fillStyle = '#d97757'; ctx.fillRect(-4.2, -2, 8.4, 1.8);
+        ctx.restore(); return true;
+      case 'iron_ore':
+        ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#334155';
+        ctx.beginPath(); ctx.moveTo(-5, 2); ctx.lineTo(-3, -4); ctx.lineTo(3, -3.5); ctx.lineTo(5, 2.5); ctx.lineTo(-2, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d98a36'; ctx.beginPath(); ctx.arc(-1, -1, 1.5, 0, Math.PI * 2); ctx.arc(2, 1, 1.3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return true;
+      case 'iron':
+        ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#334155';
+        ctx.beginPath(); ctx.moveTo(-4.5, -2.5); ctx.lineTo(4.5, -2.5); ctx.lineTo(5.5, 2.5); ctx.lineTo(-5.5, 2.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e2e8f0'; ctx.fillRect(-3.5, -1.8, 7, 1.4);
+        ctx.restore(); return true;
+      case 'steel':
+        ctx.fillStyle = '#475569'; ctx.strokeStyle = '#1e293b';
+        ctx.beginPath(); ctx.moveTo(-4.5, -2.5); ctx.lineTo(4.5, -2.5); ctx.lineTo(5.5, 2.5); ctx.lineTo(-5.5, 2.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#93c5fd'; ctx.fillRect(-3.5, -1.8, 7, 1.5);
+        ctx.restore(); return true;
+      case 'meteor':
+        ctx.fillStyle = '#3b0764'; ctx.strokeStyle = '#a855f7';
+        ctx.beginPath(); ctx.moveTo(0, -4.8); ctx.lineTo(4.5, -1.2); ctx.lineTo(3, 4); ctx.lineTo(-3.5, 3.8); ctx.lineTo(-4.6, -1.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(0, 0, 1.6, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return true;
+      case 'raw_meat':
+        ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#7f1d1d';
+        ctx.beginPath(); ctx.ellipse(0, 0, 5.2, 3.6, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef2f2'; ctx.beginPath(); ctx.arc(2.8, -0.5, 1.3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return true;
+      case 'raw_fish':
+        ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#0369a1';
+        ctx.beginPath(); ctx.ellipse(-0.5, 0, 4.4, 2.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(3.5, 0); ctx.lineTo(6, -2.2); ctx.lineTo(6, 2.2); ctx.closePath(); ctx.fill();
+        ctx.restore(); return true;
+      case 'wheat':
+        ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(-2, 4.5); ctx.lineTo(1, -4.5); ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.ellipse(-0.8, -1, 1.8, 1, -0.6, 0, Math.PI * 2); ctx.ellipse(1.5, -2.5, 1.8, 1, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return true;
+      case 'flour':
+        ctx.fillStyle = '#f5f0e1'; ctx.strokeStyle = '#a89f8d';
+        ctx.beginPath(); ctx.roundRect(-4.2, -2.5, 8.4, 6.8, 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#92400e'; ctx.fillRect(-3, -2.6, 6, 1.2);
+        ctx.restore(); return true;
+      case 'food':
+        ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03';
+        ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(-4.5, -1, 9, 1.6);
+        ctx.restore(); return true;
+      case 'leather_raw':
+        ctx.fillStyle = '#b98b5b'; ctx.strokeStyle = '#5c3c20';
+        ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(4, -4); ctx.lineTo(5, 0); ctx.lineTo(3.5, 4); ctx.lineTo(-3.5, 4); ctx.lineTo(-5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore(); return true;
+      case 'leather':
+        ctx.fillStyle = '#7c4524'; ctx.strokeStyle = '#3b1e0d';
+        ctx.beginPath(); ctx.roundRect(-5, -3.2, 10, 6.4, 1.5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#9a5830'; ctx.fillRect(-4, -2.2, 8, 2.2);
+        ctx.restore(); return true;
+      case 'wool':
+        ctx.fillStyle = '#f5f2eb'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.arc(-2.5, 0.5, 3, 0, Math.PI * 2); ctx.arc(2.5, 0.5, 3, 0, Math.PI * 2); ctx.arc(0, -1.8, 3.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore(); return true;
+      case 'cloth':
+        ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#334155';
+        ctx.beginPath(); ctx.roundRect(-5, -3, 10, 6, 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e2e8f0'; ctx.fillRect(-4.2, -1.2, 8.4, 2.4);
+        ctx.restore(); return true;
+      case 'bone':
+        ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#94a3b8';
+        ctx.fillRect(-4, -1.3, 8, 2.6);
+        ctx.beginPath(); ctx.arc(-4.2, -1.3, 1.6, 0, Math.PI * 2); ctx.arc(-4.2, 1.3, 1.6, 0, Math.PI * 2);
+        ctx.arc(4.2, -1.3, 1.6, 0, Math.PI * 2); ctx.arc(4.2, 1.3, 1.6, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return true;
+      case 'herb':
+        ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#14532d';
+        ctx.beginPath(); ctx.ellipse(-2.2, 0, 3.2, 1.8, -0.6, 0, Math.PI * 2); ctx.ellipse(2.2, 0, 3.2, 1.8, 0.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore(); return true;
+      case 'poison_plant':
+        ctx.fillStyle = '#9333ea'; ctx.strokeStyle = '#3b0764';
+        ctx.beginPath(); ctx.arc(0, -1, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e879f9'; ctx.beginPath(); ctx.arc(-1.2, -2, 1.1, 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return true;
+      case 'medicine':
+        ctx.fillStyle = '#4ade80'; ctx.strokeStyle = '#14532d';
+        ctx.beginPath(); ctx.roundRect(-3.4, -1.6, 6.8, 5.5, 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-1.8, -4.2, 3.6, 2.8);
+        ctx.restore(); return true;
+      case 'poison_vial':
+        ctx.fillStyle = '#a855f7'; ctx.strokeStyle = '#3b0764';
+        ctx.beginPath(); ctx.roundRect(-3.4, -1.6, 6.8, 5.5, 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d946ef'; ctx.fillRect(-1.8, -4.2, 3.6, 2.8);
+        ctx.restore(); return true;
     }
     ctx.restore();
     return false;
