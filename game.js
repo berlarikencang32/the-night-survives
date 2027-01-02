@@ -234,8 +234,11 @@
   // =========================================================
   function hasBuilt(type) { return state.buildings.some(b => b.built && b.type === type); }
   function isBuildingUnlocked(type) {
-    const reqs = D.BUILDINGS[type].req || [];
-    return reqs.every(r => hasBuilt(r));
+    const def = D.BUILDINGS[type];
+    if (!def) return false;
+    const reqs = def.req || [];
+    if (!reqs.every(r => hasBuilt(r))) return false;
+    return (state.villageLv || 1) >= (def.reqVillageLv || 1);
   }
   function getStorageCap() {
     let cap = 35; // Bare hands
@@ -362,20 +365,33 @@
   function isNight() { return state.timeInDay >= D.DAY_SECONDS * D.DAY_RATIO; }
 
   function spawnDayAnimals() {
-    const targetCount = isVillageStruggling() ? 8 : 5;
-    while (state.animals.length < targetCount) {
-      const tx = 14 + Math.floor(Math.random() * 48);
-      const ty = 32 + Math.floor(Math.random() * 24);
-      if (state.map.grid[ty]?.[tx] === 'land') {
-        const isDeer = Math.random() < 0.45;
-        state.animals.push({
-          id: state.nextId++, kind: isDeer ? 'deer' : 'rabbit',
-          x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE,
-          hp: isDeer ? 45 : 20, spd: isDeer ? 32 : 38,
-          tx: (tx + 0.5) * TILE, ty: (ty + 0.5) * TILE,
-          drops: isDeer ? { raw_meat: 5, leather_raw: 3, bone: 2 } : { raw_meat: 2, leather_raw: 1 }
-        });
-      } else break;
+    const targetCount = isVillageStruggling() ? 9 : 6;
+    const specs = [
+      { kind: 'chicken', hp: 14, spd: 20, dmg: 0, drops: { raw_meat: 1 } },
+      { kind: 'rabbit',  hp: 20, spd: 25, dmg: 0, drops: { raw_meat: 2, leather_raw: 1 } },
+      { kind: 'sheep',   hp: 34, spd: 19, dmg: 2, drops: { raw_meat: 3, leather_raw: 2, wool: 2 } },
+      { kind: 'deer',    hp: 45, spd: 22, dmg: 3, drops: { raw_meat: 4, leather_raw: 3, bone: 1 } },
+      { kind: 'buffalo', hp: 85, spd: 17, dmg: 6, drops: { raw_meat: 8, leather_raw: 5, bone: 3 } }
+    ];
+    let guard = 0;
+    while (state.animals.length < targetCount && guard < 40) {
+      guard++;
+      const tx = 10 + Math.floor(Math.random() * 54);
+      const ty = 28 + Math.floor(Math.random() * 28);
+      if (state.map.grid[ty]?.[tx] !== 'land') continue;
+      // Gently prefer spawning away from buildings (still allowed if map is crowded)
+      const nearBld = state.buildings.some(b => Math.hypot((b.x + 1) - tx, (b.y + 1) - ty) < 8);
+      if (nearBld && guard < 26) continue;
+      const r = Math.random();
+      const sp = r < 0.22 ? specs[0] : (r < 0.44 ? specs[1] : (r < 0.66 ? specs[2] : (r < 0.88 ? specs[3] : specs[4])));
+      state.animals.push({
+        id: state.nextId++, kind: sp.kind,
+        x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE,
+        hp: sp.hp, maxHp: sp.hp, spd: sp.spd, dmg: sp.dmg,
+        tx: (tx + 0.5) * TILE, ty: (ty + 0.5) * TILE,
+        grazeTimer: 0, atkCd: 0, facing: Math.random() < 0.5 ? 1 : -1,
+        drops: { ...sp.drops }
+      });
     }
   }
 
@@ -506,9 +522,9 @@
     // Wake up sheltered villagers
     state.villagers.forEach(v => { v.sheltered = false; });
 
-    // Silent AI Director: higher recruit chance when struggling!
+    // Silent AI Director: Day 2 guaranteed recruit (Opsi B); higher chance when struggling!
     const alive = state.villagers.filter(v => !v.dead).length;
-    const recruitChance = isVillageStruggling() ? 0.92 : 0.60;
+    const recruitChance = state.day === 2 ? 1.0 : (isVillageStruggling() ? 0.92 : 0.60);
     if (alive < getPopCap() && !state.pendingRecruit && Math.random() < recruitChance) {
       const gender = Math.random() < 0.5 ? 'M' : 'F';
       const pool = gender === 'M' ? D.MALE_NAMES : D.FEMALE_NAMES;
@@ -548,16 +564,49 @@
       </div>
     </div>`);
   }
+  let _pendingConfirmFn = null;
+  function openConfirmModal(title, message, onYes, yesLabel = 'Ya, Lanjutkan', onCancel = null) {
+    _pendingConfirmFn = onYes;
+    window._execConfirmYes = () => {
+      const fn = _pendingConfirmFn;
+      _pendingConfirmFn = null;
+      window._execConfirmCancel = null;
+      closeModal();
+      if (fn) fn();
+    };
+    window._execConfirmCancel = () => {
+      _pendingConfirmFn = null;
+      closeModal();
+      if (onCancel) onCancel();
+    };
+    openModal(title, `<div class="card">
+      <div class="small" style="line-height:1.5;margin-bottom:10px;">${message}</div>
+      <div class="row" style="gap:8px;justify-content:flex-end;">
+        <button class="btn btn-sec" onclick="window._execConfirmCancel()">Batal</button>
+        <button class="btn btn-danger" onclick="window._execConfirmYes()">${yesLabel}</button>
+      </div>
+    </div>`);
+  }
+  window._confirmMainMenu = () => {
+    openConfirmModal('⚠️ Kembali ke Menu Utama?', 'Pastikan progres desa sudah disimpan sebelum keluar. Lanjutkan kembali ke Menu Utama?', () => location.reload(), 'Ya, Keluar');
+  };
+
   window._decideRecruit = (accept) => {
     const r = state.pendingRecruit;
+    if (!accept && r) {
+      openConfirmModal('⚠️ Tolak Penyintas?', `Yakin menolak <strong>${r.name}</strong>? Ia akan meninggalkan desa.`, () => {
+        state.pendingRecruit = null;
+        showToast(`${r.name} melanjutkan perjalanannya.`);
+      }, 'Ya, Tolak', () => openRecruitModal());
+      return;
+    }
     state.pendingRecruit = null;
     closeModal();
     if (accept && r) {
       const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 44, y: 58 };
       state.villagers.push(makeVillager(state.nextId++, r.name, r.gender, bf.x, bf.y + 3, { str: r.str, agi: r.agi, int: r.int }));
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
       showToast(`🎉 ${r.name} resmi bergabung ke desa!`);
-    } else if (r) {
-      showToast(`${r.name} melanjutkan perjalanannya.`);
     }
   };
 
@@ -628,18 +677,66 @@
 
   function updateAnimals(dt) {
     if (isNight()) return;
+    const hrsLeftToNight = Math.max(0, (D.DAY_SECONDS * D.DAY_RATIO - state.timeInDay) / D.DAY_SECONDS * 24);
+    const fleeToForest = hrsLeftToNight <= 2.0;
+
     state.animals.forEach(a => {
-      if (dist(a.x, a.y, a.tx, a.ty) < 14 || Math.random() < 0.01) {
-        for (let tries = 0; tries < 8; tries++) {
-          const ntx = Math.floor(a.x / TILE) + Math.floor((Math.random() - 0.5) * 10);
-          const nty = Math.floor(a.y / TILE) + Math.floor((Math.random() - 0.5) * 10);
-          if (isTileWalkable(ntx, nty)) {
-            a.tx = (ntx + 0.5) * TILE; a.ty = (nty + 0.5) * TILE; break;
+      if (a.atkCd > 0) a.atkCd = Math.max(0, a.atkCd - dt);
+
+      // 2 game-hours before nightfall: frightened animals flee to the northern forest to hide!
+      if (fleeToForest) {
+        a.grazeTimer = 0;
+        const curTy = Math.floor(a.y / TILE);
+        if (curTy > 28) {
+          if (Math.floor(a.ty / TILE) > 29) {
+            const ftx = Math.max(6, Math.min(62, Math.floor(a.x / TILE) + Math.floor((Math.random() - 0.5) * 8)));
+            const fty = 22 + Math.floor(Math.random() * 6);
+            a.tx = (ftx + 0.5) * TILE;
+            a.ty = (fty + 0.5) * TILE;
           }
+          a.facing = a.tx >= a.x ? 1 : -1;
+          moveToward(a, a.tx, a.ty, dt, { spd: a.spd * 1.15 });
         }
+        return;
+      }
+
+      // Periodic calm grazing pauses so hunters can reliably catch up
+      if (a.grazeTimer > 0) {
+        a.grazeTimer = Math.max(0, a.grazeTimer - dt);
+        return;
+      }
+
+      const prevX = a.x;
+      if (dist(a.x, a.y, a.tx, a.ty) < 14 || Math.random() < 0.008) {
+        if (Math.random() < 0.55) {
+          a.grazeTimer = 2.0 + Math.random() * 3.0;
+          return;
+        }
+        // Pick a nearby walkable tile preferring spots away from buildings & villagers
+        let bestX = a.tx, bestY = a.ty, bestScore = -9999;
+        for (let tries = 0; tries < 10; tries++) {
+          const ntx = Math.floor(a.x / TILE) + Math.floor((Math.random() - 0.5) * 12);
+          const nty = Math.floor(a.y / TILE) + Math.floor((Math.random() - 0.5) * 10);
+          if (!isTileWalkable(ntx, nty)) continue;
+          const px = (ntx + 0.5) * TILE, py = (nty + 0.5) * TILE;
+          let minBld = 999, minVil = 999;
+          state.buildings.forEach(b => {
+            const d = Math.hypot((b.x + 1) * TILE - px, (b.y + 1) * TILE - py);
+            if (d < minBld) minBld = d;
+          });
+          state.villagers.forEach(v => {
+            if (v.dead) return;
+            const d = Math.hypot(v.x - px, v.y - py);
+            if (d < minVil) minVil = d;
+          });
+          const score = Math.min(minBld, 280) * 0.7 + Math.min(minVil, 220) * 0.5 + Math.random() * 45;
+          if (score > bestScore) { bestScore = score; bestX = px; bestY = py; }
+        }
+        a.tx = bestX; a.ty = bestY;
       } else {
         moveToward(a, a.tx, a.ty, dt, { spd: a.spd });
       }
+      if (Math.abs(a.x - prevX) > 0.05) a.facing = a.x >= prevX ? 1 : -1;
     });
   }
 
@@ -887,11 +984,22 @@
               if (tb.type === 'bridge_river') {
                 state.unlockedZones.river_east = true;
                 gainVillageXp(80);
+                if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
                 showToast('🌉 Jembatan Sungai selesai! Wilayah Seberang Sungai TERBUKA!');
               } else if (tb.type === 'bridge_cliff') {
                 gainVillageXp(80);
-                if (tb.y <= 24) { state.unlockedZones.north_cliff = true; showToast('⛰️ Jalur Tebing selesai! Dataran Tinggi Utara TERBUKA!'); }
-                else { state.unlockedZones.south_peninsula = true; showToast('🏝️ Jembatan Selat selesai! Semenanjung Kuno TERBUKA!'); }
+                if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
+                if (tb.y <= 24) {
+                  state.unlockedZones.north_cliff = true;
+                  // Clear forest trees & boulders in front of the cliff bridge mouth to form a clean trail!
+                  state.map.props = state.map.props.filter(p =>
+                    !(p.x >= tb.x - 1 && p.x <= tb.x + bw && p.y >= 20 && p.y <= 25)
+                  );
+                  showToast('⛰️ Jalur Tebing selesai! Dataran Tinggi Utara & jalan hutan TERBUKA!');
+                } else {
+                  state.unlockedZones.south_peninsula = true;
+                  showToast('🏝️ Jembatan Selat selesai! Semenanjung Kuno TERBUKA!');
+                }
               } else {
                 gainVillageXp(tb.type === 'road' || tb.type === 'wall' ? 5 : 25);
                 if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
@@ -950,6 +1058,11 @@
             if (a.hp <= 0) {
               state.carcasses.push({ id: state.nextId++, x: a.x, y: a.y, col: '#92400e', drops: a.drops });
               state.animals = state.animals.filter(x => x.id !== a.id);
+            } else if (a.dmg > 0 && (a.atkCd || 0) <= 0) {
+              // Sheep, deer & buffalo fight back lightly when hunted!
+              a.atkCd = 1.3;
+              v.hp = Math.max(1, v.hp - a.dmg);
+              if (state.floatingTexts) state.floatingTexts.push({ x: v.x, y: v.y - 16, text: `-${a.dmg}`, col: '#fb923c', life: 0.7, maxLife: 0.7 });
             }
           }
           return;
@@ -1595,15 +1708,19 @@
     }
   }
   document.getElementById('clearPropBtn').onclick = () => {
-    if (window._selectedProp) {
-      window._selectedProp.clearing = true;
+    const p = window._selectedProp;
+    if (!p) return;
+    document.getElementById('clearPropBtn').style.display = 'none';
+    const label = p.kind === 'tree' ? 'pohon ini' : (p.kind === 'rock' ? 'batu ini' : 'tanaman ini');
+    openConfirmModal('🪓 Singkirkan Objek?', `Yakin ingin menyingkirkan <strong>${label}</strong> dari peta?`, () => {
+      p.clearing = true;
       window._selectedProp = null;
-      document.getElementById('clearPropBtn').style.display = 'none';
-    }
+      showToast(`Warga akan menyingkirkan ${label}.`);
+    }, 'Ya, Singkirkan', () => { window._selectedProp = null; });
   };
 
   // =========================================================
-  // 6. TUTORIAL QUEST TRACKER & MODALS (v1.1 Extended Flow)
+  // 6. TUTORIAL QUEST TRACKER & MODALS (Opsi C: Relaxed Day 1 Flow)
   // =========================================================
   function getTutorialReqBuild() {
     if (!state || state.namedAfterTutorial) return null;
@@ -1611,7 +1728,6 @@
     if (!hasBuilt('tent')) return 'tent';
     if (!hasBuilt('woodcutter')) return 'woodcutter';
     if (!hasBuilt('hunter')) return 'hunter';
-    if (!hasBuilt('cookhouse')) return 'cookhouse';
     return null;
   }
 
@@ -1648,8 +1764,6 @@
     const bpWc = state.buildings.find(b => b.type === 'woodcutter');
     const ht = state.buildings.find(b => b.built && b.type === 'hunter');
     const bpHt = state.buildings.find(b => b.type === 'hunter');
-    const ck = state.buildings.find(b => b.built && b.type === 'cookhouse');
-    const bpCk = state.buildings.find(b => b.type === 'cookhouse');
     const hasGuard = bf && state.villagers.some(v => !v.dead && v.jobBuildingId === bf.id);
     const night = isNight();
 
@@ -1672,24 +1786,20 @@
       text = '4. Bangun Pos Berburu (🏹)';
       sub = bpHt ? 'Warga sedang membangun Pos Berburu...' : '⏸ JEDA — Klik 🏗️ Bangun → Pos Berburu untuk daging & kulit.';
       state.tutorialPaused = !bpHt;
-    } else if (!ck) {
-      text = '5. Bangun Tempat Makan (🍲)';
-      sub = bpCk ? 'Warga sedang membangun Tempat Makan...' : '⏸ JEDA — Klik 🏗️ Bangun → Tempat Makan untuk makanan matang.';
-      state.tutorialPaused = !bpCk;
     } else if (!hasGuard) {
-      text = '6. Tugaskan 1 Penjaga (⚔️)';
+      text = '5. Tugaskan 1 Penjaga (⚔️)';
       sub = '⏸ JEDA — Ketuk Api Ungun di peta → tugaskan 1 warga sebagai Penjaga.';
       state.tutorialPaused = true;
     } else if (!night && !state.tutorialRallyDone) {
-      text = '7. Menunggu Malam Tiba (🌇)';
+      text = '6. Menunggu Malam Tiba (🌇)';
       sub = 'Siapkan desa, menunggu malam tiba...';
       state.tutorialPaused = false;
     } else if (!state.tutorialRallyDone) {
-      text = '8. Pasang Bendera Rally (🚩)';
+      text = '7. Pasang Bendera Rally (🚩)';
       sub = '⏸ JEDA — Malam tiba! Ketuk Api Ungun → klik Bendera Rally → ketuk area di peta.';
       state.tutorialPaused = true;
     } else if (!state.tutorialAlertDone) {
-      text = '9. Aktifkan Mode Siaga (⚔️)';
+      text = '8. Aktifkan Mode Siaga (⚔️)';
       sub = '⏸ JEDA — Siaga memaksa seluruh penduduk untuk bertahan dari serangan. Ketuk tombol Siaga di kanan atas!';
       state.tutorialPaused = true;
     } else {
@@ -1753,12 +1863,85 @@
         <div class="small">👑 Bos Kalah: <strong style="color:#f472b6;">${state.bossesKilled || 0}</strong></div>
         <div class="small">🪙 Koin: <strong style="color:#fde047;">${state.coins}</strong></div>
       </div>
-      <div class="row" style="margin-top:4px;">
-        <button class="btn" style="flex:1;" onclick="window._openSaveFromProfile()">💾 Save & Load (5 Slot)</button>
-        <button class="btn btn-danger" onclick="location.reload()">Menu Utama</button>
+      <div class="row" style="margin-top:4px;gap:6px;flex-wrap:wrap;">
+        <button class="btn" style="flex:1;" onclick="window._openSettingsFromProfile()">⚙️ Pengaturan</button>
+        <button class="btn btn-sec" style="flex:1;" onclick="window._openSaveFromProfile()">💾 Save & Load</button>
+        <button class="btn btn-danger" onclick="window._confirmMainMenu()">Menu Utama</button>
       </div>
     `);
   }
+  function openInGameSettingsModal() {
+    const langLabel = (D.LANGUAGES && D.LANGUAGES[curLang]?.label) || curLang.toUpperCase();
+    const qKey = curQuality === 'low' ? 'q_low' : (curQuality === 'high' ? 'q_high' : 'q_med');
+    const qualLabel = tr(qKey, (D.QUALITY_PRESETS && D.QUALITY_PRESETS[curQuality]?.label) || curQuality);
+    const sndOn = window.TNS_AUDIO ? window.TNS_AUDIO.isEnabled() : true;
+    const mv = window.TNS_AUDIO && window.TNS_AUDIO.getMusicVol ? Math.round(window.TNS_AUDIO.getMusicVol() * 100) : 65;
+    const sv = window.TNS_AUDIO && window.TNS_AUDIO.getSfxVol ? Math.round(window.TNS_AUDIO.getSfxVol() * 100) : 85;
+    openModal(`⚙️ ${tr('options', 'Pengaturan')}`, `
+      <div class="card row" style="justify-content:space-between;">
+        <span>${tr('lang', 'BAHASA')}</span>
+        <button class="btn btn-sec" onclick="window._igCycleLang()">${langLabel}</button>
+      </div>
+      <div class="card row" style="justify-content:space-between;">
+        <span>${tr('quality', 'GRAFIK')}</span>
+        <button class="btn btn-sec" onclick="window._igCycleQual()">${qualLabel}</button>
+      </div>
+      <div class="card row" style="justify-content:space-between;">
+        <span>${tr('sound', 'SUARA')}</span>
+        <button class="btn ${sndOn ? 'btn-success' : 'btn-danger'}" onclick="window._igToggleSnd()">${sndOn ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+          <span class="small">${tr('music', 'MUSIK')}</span><strong id="igMusicPct" class="small">${mv}%</strong>
+        </div>
+        <input type="range" min="0" max="100" value="${mv}" style="width:100%;accent-color:#fbbf24;"
+          oninput="window._igSetMusic(this.value)" />
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+          <span class="small">${tr('sfx', 'SFX')}</span><strong id="igSfxPct" class="small">${sv}%</strong>
+        </div>
+        <input type="range" min="0" max="100" value="${sv}" style="width:100%;accent-color:#fbbf24;"
+          oninput="window._igSetSfx(this.value)" onchange="if(window.TNS_AUDIO)window.TNS_AUDIO.play('click')" />
+      </div>
+      <button class="btn" style="width:100%;margin-top:4px;" onclick="window._backToProfile()">← Kembali ke Profil</button>
+    `);
+  }
+  window._openSettingsFromProfile = openInGameSettingsModal;
+  window._backToProfile = openProfileModal;
+  window._igCycleLang = () => {
+    const idx = LANG_ORDER.indexOf(curLang);
+    curLang = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
+    localStorage.setItem('tns_lang', curLang);
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
+    applySettingsUI(); openInGameSettingsModal();
+  };
+  window._igCycleQual = () => {
+    const idx = QUALITY_ORDER.indexOf(curQuality);
+    curQuality = QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length];
+    localStorage.setItem('tns_quality', curQuality);
+    window.TNS_QUALITY = (D.QUALITY_PRESETS && D.QUALITY_PRESETS[curQuality]) || { dprCap: 1.5, particles: 0.75, shadows: true, fpsCap: 0 };
+    if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
+    applySettingsUI(); if (typeof resize === 'function') resize(); openInGameSettingsModal();
+  };
+  window._igToggleSnd = () => {
+    if (window.TNS_AUDIO) window.TNS_AUDIO.toggle();
+    applySettingsUI(); openInGameSettingsModal();
+  };
+  window._igSetMusic = (val) => {
+    const v = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+    if (window.TNS_AUDIO && window.TNS_AUDIO.setMusicVol) window.TNS_AUDIO.setMusicVol(v / 100);
+    const pct = document.getElementById('igMusicPct'); if (pct) pct.textContent = v + '%';
+    const mainM = document.getElementById('optMusicVol'); if (mainM) mainM.value = String(v);
+    const mainMP = document.getElementById('optMusicPct'); if (mainMP) mainMP.textContent = v + '%';
+  };
+  window._igSetSfx = (val) => {
+    const v = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+    if (window.TNS_AUDIO && window.TNS_AUDIO.setSfxVol) window.TNS_AUDIO.setSfxVol(v / 100);
+    const pct = document.getElementById('igSfxPct'); if (pct) pct.textContent = v + '%';
+    const mainS = document.getElementById('optSfxVol'); if (mainS) mainS.value = String(v);
+    const mainSP = document.getElementById('optSfxPct'); if (mainSP) mainSP.textContent = v + '%';
+  };
   window._renameVillage = () => {
     const inp = document.getElementById('profNameInput');
     if (inp && inp.value.trim()) { state.villageName = inp.value.trim(); showToast(`Nama desa diubah: ${state.villageName}`); openProfileModal(); }
@@ -1848,19 +2031,50 @@
       html += `<div class="card row">
         <div><strong>${info.ico} ${info.name}</strong> <span class="tag">${qty}</span></div>
         <div class="row">
-          <input type="number" id="disc_${k}" min="1" max="${Math.max(1, qty)}" value="${Math.min(10, qty || 1)}" />
-          <button class="btn btn-danger" ${qty <= 0 ? 'disabled' : ''} onclick="window._discard('${k}')">Buang</button>
+          <button class="btn btn-danger" ${qty <= 0 ? 'disabled' : ''} onclick="window._askDiscard('${k}')">Buang</button>
         </div>
       </div>`;
     });
     openModal('🎒 Tas & Penyimpanan Gudang', html);
   }
-  window._discard = (k) => {
-    const val = parseInt(document.getElementById('disc_' + k).value, 10) || 0;
-    if (val > 0) { state.inv[k] = Math.max(0, (state.inv[k] || 0) - val); openBagModal(); }
+  window._askDiscard = (k) => {
+    const qty = Math.floor(state.inv[k] || 0);
+    if (qty <= 0) return;
+    const info = D.RESOURCES[k];
+    const defVal = Math.min(10, qty);
+    openModal(`🗑️ Buang ${info.ico} ${info.name}`, `<div class="card">
+      <div class="small" style="margin-bottom:8px;">Stok tersedia: <strong>${qty}</strong>. Pilih jumlah yang ingin dibuang:</div>
+      <div class="row" style="gap:8px;align-items:center;justify-content:center;margin-bottom:10px;">
+        <button class="btn btn-sec" onclick="window._stepDisc(-1,${qty})">−</button>
+        <input type="number" id="discQtyInput" min="1" max="${qty}" value="${defVal}" style="width:76px;text-align:center;background:#1e293b;border:1px solid #475569;color:#fff;padding:6px;border-radius:8px;font-size:14px;" />
+        <button class="btn btn-sec" onclick="window._stepDisc(1,${qty})">+</button>
+        <button class="btn btn-sec" onclick="document.getElementById('discQtyInput').value=${qty}">Semua</button>
+      </div>
+      <div class="row" style="gap:8px;justify-content:flex-end;">
+        <button class="btn btn-sec" onclick="window._reopenBag()">Batal</button>
+        <button class="btn btn-danger" onclick="window._confirmDiscard('${k}')">Buang</button>
+      </div>
+    </div>`);
+  };
+  window._stepDisc = (delta, maxQ) => {
+    const inp = document.getElementById('discQtyInput');
+    if (!inp) return;
+    inp.value = String(Math.max(1, Math.min(maxQ, (parseInt(inp.value, 10) || 1) + delta)));
+  };
+  window._reopenBag = openBagModal;
+  window._confirmDiscard = (k) => {
+    const maxQ = Math.floor(state.inv[k] || 0);
+    const val = Math.max(1, Math.min(maxQ, parseInt(document.getElementById('discQtyInput')?.value, 10) || 0));
+    const info = D.RESOURCES[k];
+    if (val <= 0 || maxQ <= 0) return;
+    openConfirmModal('⚠️ Konfirmasi Buang', `Yakin membuang <strong>${val} ${info.ico} ${info.name}</strong>? Barang yang dibuang tidak dapat dikembalikan.`, () => {
+      state.inv[k] = Math.max(0, (state.inv[k] || 0) - val);
+      showToast(`🗑️ Membuang ${val} ${info.name}.`);
+      openBagModal();
+    }, 'Ya, Buang', () => openBagModal());
   };
 
-  // BUILD MODAL (Only show unlocked buildings; locked to tutorial step during Steps 1-5!)
+  // BUILD MODAL (Only show unlocked buildings; locked to tutorial step during Steps 1-4!)
   function openBuildModal() {
     const reqTut = getTutorialReqBuild();
     let html = reqTut ? `<div class="small" style="color:#fbbf24;margin-bottom:8px;">📜 Ikuti Panduan Awal: bangun <strong>${D.BUILDINGS[reqTut].ico} ${D.BUILDINGS[reqTut].name}</strong> terlebih dahulu.</div>` : '';
@@ -1875,7 +2089,7 @@
       const tutAllowed = !reqTut || type === reqTut;
       const ok = tutAllowed && count < effMax && (!def.coinCost || state.coins >= def.coinCost);
       html += `<div class="card" style="${!tutAllowed ? 'opacity:0.45;' : (reqTut === type ? 'border-color:#fbbf24;' : '')}">
-        <div class="row"><strong>${def.ico} ${def.name}</strong><span class="small">${capStr} • Lv ${def.maxLv}</span></div>
+        <div class="row"><strong>${def.ico} ${def.name}</strong><span class="small">${capStr}</span></div>
         <div class="small" style="margin:4px 0 6px;">${def.desc}</div>
         <div class="row">
           <span class="small">${costStr}</span>
@@ -1897,7 +2111,7 @@
     const nextCost = b.lv < def.maxLv ? getCostForLevel(b.type, b.lv + 1) : null;
     const nextStr = nextCost ? Object.entries(nextCost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ') : 'MAX';
     let html = `<div class="card">
-      <div class="row"><strong>${def.ico} ${def.name} (Lv ${b.lv}/${def.maxLv})</strong><span class="tag">HP ${Math.ceil(b.hp)}/${b.maxHp}</span></div>
+      <div class="row"><strong>${def.ico} ${def.name} (Lv ${b.lv})</strong><span class="tag">HP ${Math.ceil(b.hp)}/${b.maxHp}</span></div>
       <p class="small" style="margin:5px 0;">${def.desc}</p>
       <div class="row" style="margin-top:8px;">
         ${nextCost ? `<button class="btn" ${canAfford(nextCost) && b.built ? '' : 'disabled'} onclick="window._upBld(${b.id})">Upgrade (${nextStr})</button>` : `<span class="tag">Level Maksimal</span>`}
@@ -1976,11 +2190,16 @@
   };
   window._delBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
+    if (!b) return;
+    const def = D.BUILDINGS[b.type];
     const r = D.DIFFICULTIES[state.difficulty].refund;
-    for (const [k, v] of Object.entries(b.spent || {})) addResource(k, Math.floor(v * r));
-    state.villagers.forEach(v => { if (v.jobBuildingId === bid) v.jobBuildingId = null; });
-    state.buildings = state.buildings.filter(x => x.id !== bid);
-    closeModal(); showToast(`Bangunan dihancurkan (${Math.round(r*100)}% material kembali).`);
+    openConfirmModal('⚠️ Hancurkan Bangunan?', `Yakin menghancurkan <strong>${def.ico} ${def.name} (Lv ${b.lv})</strong>? Material kembali sebesar <strong>${Math.round(r * 100)}%</strong>.`, () => {
+      for (const [k, v] of Object.entries(b.spent || {})) addResource(k, Math.floor(v * r));
+      state.villagers.forEach(v => { if (v.jobBuildingId === bid) v.jobBuildingId = null; if (v.homeBuildingId === bid) v.homeBuildingId = null; });
+      state.buildings = state.buildings.filter(x => x.id !== bid);
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('error');
+      showToast(`Bangunan dihancurkan (${Math.round(r * 100)}% material kembali).`);
+    }, 'Ya, Hancurkan', () => openBuildingModal(bid));
   };
   window._relocBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
@@ -2126,7 +2345,7 @@
     html += `<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-success" onclick="window._exportSave()">${tr('export_save', '📥 Ekspor Save (.json)')}</button>
       <button class="btn btn-sec" onclick="window._importSave()">${tr('import_save', '📤 Impor Save (.json)')}</button>
-      <button class="btn btn-danger" onclick="location.reload()">Menu Utama</button>
+      <button class="btn btn-danger" onclick="window._confirmMainMenu()">Menu Utama</button>
     </div>`;
     openModal('💾 Save & Load (5 Slot)', html);
   }

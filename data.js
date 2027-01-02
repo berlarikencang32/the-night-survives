@@ -47,157 +47,157 @@ window.TNS_DATA = {
   // maxCount: Infinity for Road (Unlimited)
   BUILDINGS: {
     bonfire: {
-      name: 'Api Ungun', ico: '🔥', era: 1, maxLv: 10, maxCount: 1, workers: 2,
+      name: 'Api Ungun', ico: '🔥', era: 1, maxLv: 10, maxCount: 1, workers: 2, reqVillageLv: 1,
       req: [], baseCost: { wood: 8 }, terrain: ['land', 'beach'],
       desc: 'Pusat desa & pos Penjaga jalan kaki. Naikkan level untuk menambah slot penjaga & radius cahaya.'
     },
     tent: {
-      name: 'Tenda Kecil', ico: '⛺', era: 1, maxLv: 3, maxCount: 1, workers: 0,
+      name: 'Tenda Kecil', ico: '⛺', era: 1, maxLv: 3, maxCount: 1, workers: 0, reqVillageLv: 1,
       req: ['bonfire'], baseCost: { wood: 10 }, terrain: ['land', 'beach'],
       desc: 'Basecamp awal: penyimpanan sementara, tidur sementara (4 warga), & makan sementara.'
     },
     woodcutter: {
-      name: 'Pos Penebang', ico: '🪓', era: 1, maxLv: 5, maxCount: 4, workers: 2,
+      name: 'Pos Penebang', ico: '🪓', era: 1, maxLv: 5, maxCount: 4, workers: 2, reqVillageLv: 1,
       req: ['tent'], baseCost: { wood: 12 }, terrain: ['land'],
       desc: 'Menghasilkan Kayu Gelondongan & menambah kapasitas simpan kayu.'
     },
     hunter: {
-      name: 'Pos Berburu', ico: '🏹', era: 1, maxLv: 5, maxCount: 4, workers: 2,
+      name: 'Pos Berburu', ico: '🏹', era: 1, maxLv: 5, maxCount: 4, workers: 2, reqVillageLv: 1,
       req: ['woodcutter'], baseCost: { wood: 14 }, terrain: ['land'],
       desc: 'Memburu hewan siang & memanen bangkai hewan/monster (Daging, Kulit, Tulang).'
     },
     cookhouse: {
-      name: 'Tempat Makan', ico: '🍲', era: 1, maxLv: 5, maxCount: 3, workers: 2,
+      name: 'Tempat Makan', ico: '🍲', era: 1, maxLv: 5, maxCount: 3, workers: 2, reqVillageLv: 2,
       req: ['hunter'], baseCost: { wood: 16 }, terrain: ['land'],
       desc: 'Koki mengolah Daging/Ikan/Tepung/Gandum jadi Makanan Matang. Warga makan di sini.'
     },
     hut: {
-      name: 'Pondok Hunian', ico: '🏠', era: 2, maxLv: 5, maxCount: 12, workers: 0,
+      name: 'Pondok Hunian', ico: '🏠', era: 2, maxLv: 5, maxCount: 12, workers: 0, reqVillageLv: 2,
       req: ['cookhouse'], baseCost: { wood: 16 }, terrain: ['land'],
       desc: 'Kapasitas warga (+2/lv) & pulih HP/Energi lebih cepat. Lv 4-5 butuh Batu Bata.'
     },
     warehouse: {
-      name: 'Gudang', ico: '📦', era: 2, maxLv: 10, maxCount: 6, workers: 0,
+      name: 'Gudang', ico: '📦', era: 2, maxLv: 10, maxCount: 6, workers: 0, reqVillageLv: 2,
       req: ['cookhouse'], baseCost: { wood: 18 }, terrain: ['land'],
       desc: 'Memperbesar kapasitas Tas desa (+150/lv).'
     },
     fishing_dock: {
-      name: 'Dermaga Pemancing', ico: '🎣', era: 2, maxLv: 5, maxCount: 4, workers: 2,
+      name: 'Dermaga Pemancing', ico: '🎣', era: 2, maxLv: 5, maxCount: 4, workers: 2, reqVillageLv: 2,
       req: ['cookhouse'], baseCost: { wood: 14 }, terrain: ['water_edge'],
       desc: 'Dibangun di tepi pantai/sungai/danau untuk menangkap Ikan Mentah.'
     },
     sawmill: {
-      name: 'Penggergajian', ico: '🪚', era: 2, maxLv: 5, maxCount: 3, workers: 2,
+      name: 'Penggergajian', ico: '🪚', era: 2, maxLv: 5, maxCount: 3, workers: 2, reqVillageLv: 3,
       req: ['woodcutter'], baseCost: { wood: 20 }, terrain: ['land'],
       desc: 'Mengolah Kayu → Papan Kayu (membuka Era Infrastruktur & Bengkel).'
     },
     road: {
-      name: 'Jalan', ico: '🛣️', era: 2, maxLv: 5, maxCount: 9999, workers: 0,
+      name: 'Jalan', ico: '🛣️', era: 2, maxLv: 5, maxCount: 9999, workers: 0, reqVillageLv: 3,
       req: ['sawmill'], baseCost: { wood: 2 }, terrain: ['land', 'beach'],
       desc: 'Tanpa batas jumlah! Mempercepat jalan kaki warga (+15% s/d +85%).'
     },
     mine: {
-      name: 'Tambang Bukit', ico: '⛏️', era: 3, maxLv: 5, maxCount: 6, workers: 2,
+      name: 'Tambang Bukit', ico: '⛏️', era: 3, maxLv: 5, maxCount: 6, workers: 2, reqVillageLv: 3,
       req: ['sawmill'], baseCost: { wood: 16, plank: 6 }, terrain: ['mine'],
       desc: 'Gali Batu & Tanah Liat. Lv 3+ buka Bijih Besi, Lv 5 buka Serpihan Meteor.'
     },
     brick_kiln: {
-      name: 'Tungku Bata', ico: '🧱', era: 3, maxLv: 5, maxCount: 3, workers: 2,
+      name: 'Tungku Bata', ico: '🧱', era: 3, maxLv: 5, maxCount: 3, workers: 2, reqVillageLv: 4,
       req: ['mine'], baseCost: { wood: 16, stone: 12 }, terrain: ['land'],
       desc: 'Membakar Tanah Liat + Kayu → Batu Bata (syarat bangunan abad pertengahan).'
     },
     workshop: {
-      name: 'Bengkel Kerja', ico: '⚒️', era: 3, maxLv: 5, maxCount: 2, workers: 2,
+      name: 'Bengkel Kerja', ico: '⚒️', era: 3, maxLv: 5, maxCount: 2, workers: 2, reqVillageLv: 4,
       req: ['sawmill', 'mine'], baseCost: { plank: 10, stone: 12 }, terrain: ['land'],
       desc: 'Membuka crafting Alat Kerja (Palu, Kapak, Joran, Arit, Gerobak) & Senjata Awal.'
     },
     farm: {
-      name: 'Pertanian', ico: '🌾', era: 3, maxLv: 5, maxCount: 6, workers: 2,
+      name: 'Pertanian', ico: '🌾', era: 3, maxLv: 5, maxCount: 6, workers: 2, reqVillageLv: 4,
       req: ['warehouse', 'mine'], baseCost: { wood: 14, stone: 6 }, terrain: ['land'],
       desc: 'Menanam Gandum mutasi yang tumbuh cepat. +25% hasil dekat Sumur Desa.'
     },
     ranch: {
-      name: 'Peternakan', ico: '🐑', era: 3, maxLv: 5, maxCount: 4, workers: 2,
+      name: 'Peternakan', ico: '🐑', era: 3, maxLv: 5, maxCount: 4, workers: 2, reqVillageLv: 6,
       req: ['farm', 'hunter'], baseCost: { wood: 18, plank: 8 }, terrain: ['land'],
       desc: 'Beternak domba/sapi: menghasilkan Daging, Kulit Mentah, Wol, & Tulang.'
     },
     well: {
-      name: 'Sumur Desa', ico: '⛲', era: 3, maxLv: 3, maxCount: 4, workers: 0,
+      name: 'Sumur Desa', ico: '⛲', era: 3, maxLv: 3, maxCount: 4, workers: 0, reqVillageLv: 4,
       req: ['mine'], baseCost: { stone: 16, plank: 4 }, terrain: ['land'],
       desc: 'Aura air bersih: Pertanian & Peternakan di sekitarnya produksi +25%.'
     },
     tannery: {
-      name: 'Penyamakan Kulit', ico: '🎒', era: 3, maxLv: 3, maxCount: 2, workers: 2,
+      name: 'Penyamakan Kulit', ico: '🎒', era: 3, maxLv: 3, maxCount: 2, workers: 2, reqVillageLv: 6,
       req: ['hunter', 'warehouse'], baseCost: { wood: 14, plank: 6 }, terrain: ['land'],
       desc: 'Mengolah Kulit Mentah → Kulit Samak (bahan armor & tas).'
     },
     wall: {
-      name: 'Pagar / Tembok', ico: '🛡️', era: 3, maxLv: 10, maxCount: 150, workers: 0,
+      name: 'Pagar / Tembok', ico: '🛡️', era: 3, maxLv: 10, maxCount: 150, workers: 0, reqVillageLv: 5,
       req: ['mine'], baseCost: { wood: 6, stone: 4 }, terrain: ['land', 'beach'],
       desc: 'Menahan monster malam. Lv 5+ pakai Batu Bata jadi benteng kokoh.'
     },
     watchtower: {
-      name: 'Menara Jaga', ico: '🗼', era: 3, maxLv: 5, maxCount: 10, workers: 2,
+      name: 'Menara Jaga', ico: '🗼', era: 3, maxLv: 5, maxCount: 10, workers: 2, reqVillageLv: 5,
       req: ['sawmill', 'mine'], baseCost: { plank: 10, stone: 10 }, terrain: ['land', 'beach'],
       desc: 'Penjaga menyerang monster dari atas menara dengan aman.'
     },
     windmill: {
-      name: 'Kincir Angin', ico: '🌬️', era: 4, maxLv: 5, maxCount: 2, workers: 2,
+      name: 'Kincir Angin', ico: '🌬️', era: 4, maxLv: 5, maxCount: 2, workers: 2, reqVillageLv: 7,
       req: ['farm', 'brick_kiln'], baseCost: { plank: 14, brick: 8 }, terrain: ['land'],
       desc: 'Menggiling Gandum → Tepung (dimasak jadi Roti di Tempat Makan).'
     },
     weaver: {
-      name: 'Rumah Tenun', ico: '🧵', era: 4, maxLv: 5, maxCount: 2, workers: 2,
+      name: 'Rumah Tenun', ico: '🧵', era: 4, maxLv: 5, maxCount: 2, workers: 2, reqVillageLv: 7,
       req: ['ranch', 'workshop'], baseCost: { plank: 12, stone: 8 }, terrain: ['land'],
       desc: 'Mengolah Wol → Kain (untuk baju, layar Pelabuhan, & perban Klinik).'
     },
     smelter: {
-      name: 'Tungku Besi', ico: '🏭', era: 4, maxLv: 5, maxCount: 3, workers: 2,
+      name: 'Tungku Besi', ico: '🏭', era: 4, maxLv: 5, maxCount: 3, workers: 2, reqVillageLv: 9,
       req: ['mine', 'brick_kiln'], baseCost: { stone: 20, brick: 10 }, terrain: ['land'],
       desc: 'Bijih Besi + Kayu → Batangan Besi; Lv 4+ menghasilkan Baja.'
     },
     blacksmith: {
-      name: 'Pandai Besi', ico: '⚔️', era: 4, maxLv: 5, maxCount: 2, workers: 2,
+      name: 'Pandai Besi', ico: '⚔️', era: 4, maxLv: 5, maxCount: 2, workers: 2, reqVillageLv: 9,
       req: ['smelter', 'workshop'], baseCost: { brick: 12, iron: 6 }, terrain: ['land'],
       desc: 'Menempa Alat, Senjata & Zirah Abad Pertengahan (Besi, Baja, Meteor).'
     },
     apothecary: {
-      name: 'Rumah Herbal', ico: '🧪', era: 4, maxLv: 5, maxCount: 3, workers: 2,
+      name: 'Rumah Herbal', ico: '🧪', era: 4, maxLv: 5, maxCount: 3, workers: 2, reqVillageLv: 10,
       req: ['warehouse', 'farm'], baseCost: { plank: 10, stone: 8 }, terrain: ['land'],
       desc: 'Herbal → Obat Herbal; Lv 3+ Tanaman Racun → Botol Racun.'
     },
     infirmary: {
-      name: 'Klinik Tabib', ico: '🏥', era: 4, maxLv: 5, maxCount: 2, workers: 2,
+      name: 'Klinik Tabib', ico: '🏥', era: 4, maxLv: 5, maxCount: 2, workers: 2, reqVillageLv: 10,
       req: ['apothecary', 'weaver'], baseCost: { plank: 12, brick: 10, cloth: 4 }, terrain: ['land'],
       desc: 'Merawat warga terluka/keracunan pakai Obat Herbal + Kain (pulih 3x lebih cepat).'
     },
     barracks: {
-      name: 'Barak Latihan', ico: '🏰', era: 4, maxLv: 5, maxCount: 2, workers: 2,
+      name: 'Barak Latihan', ico: '🏰', era: 4, maxLv: 5, maxCount: 2, workers: 2, reqVillageLv: 11,
       req: ['blacksmith', 'watchtower'], baseCost: { brick: 16, iron: 8 }, terrain: ['land'],
       desc: 'Melatih prajurit elit (menambah XP & stat STR/AGI warga lebih cepat).'
     },
     trade_port: {
-      name: 'Pelabuhan Dagang', ico: '⛵', era: 4, maxLv: 5, maxCount: 1, workers: 1,
+      name: 'Pelabuhan Dagang', ico: '⛵', era: 4, maxLv: 5, maxCount: 1, workers: 1, reqVillageLv: 12,
       req: ['sawmill', 'weaver'], baseCost: { plank: 20, stone: 12, cloth: 6 }, terrain: ['beach'],
       desc: 'Barter & jual material jadi Koin (unlimited) + beli Dekorasi End-Game.'
     },
     decor_statue: {
-      name: 'Patung Survivor', ico: '🗿', era: 4, maxLv: 1, maxCount: 15, workers: 0,
+      name: 'Patung Survivor', ico: '🗿', era: 4, maxLv: 1, maxCount: 15, workers: 0, reqVillageLv: 12,
       req: ['trade_port'], baseCost: {}, coinCost: 150, isDecor: true, terrain: ['land', 'beach'],
       desc: 'Dekorasi simbol keberhasilan desa (End-Game).'
     },
     decor_lantern: {
-      name: 'Lentera Emas', ico: '🏮', era: 4, maxLv: 1, maxCount: 30, workers: 0,
+      name: 'Lentera Emas', ico: '🏮', era: 4, maxLv: 1, maxCount: 30, workers: 0, reqVillageLv: 12,
       req: ['trade_port'], baseCost: {}, coinCost: 80, isDecor: true, terrain: ['land', 'beach'],
       desc: 'Dekorasi bercahaya hangat di malam hari.'
     },
     bridge_river: {
-      name: 'Jembatan Sungai', ico: '🌉', era: 2, maxLv: 3, maxCount: 2, workers: 0,
+      name: 'Jembatan Sungai', ico: '🌉', era: 2, maxLv: 3, maxCount: 2, workers: 0, reqVillageLv: 3,
       req: ['sawmill'], baseCost: { wood: 20, plank: 10 }, terrain: ['water'],
       desc: 'Bangun di lokasi sungai pilihanmu (maks 2) untuk membuka Area Seberang Sungai!'
     },
     bridge_cliff: {
-      name: 'Jalur Tebing Zigzag', ico: '⛰️', era: 3, maxLv: 3, maxCount: 2, workers: 0,
+      name: 'Jalur Tebing Zigzag', ico: '⛰️', era: 3, maxLv: 3, maxCount: 2, workers: 0, reqVillageLv: 8,
       req: ['brick_kiln'], baseCost: { plank: 16, stone: 16, brick: 10 }, terrain: ['cliff', 'ocean'],
       desc: 'Jalan menanjak berkelok (zigzag) di dinding tebing (maks 2) untuk membuka Dataran Tinggi Utara!'
     }

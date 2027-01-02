@@ -511,6 +511,25 @@ window.TNS_RENDER = (() => {
           ctx.fillRect(px + TILE - 4, cliffTopY + 6, 3, cliffH);
         }
       }
+      // Natural earthen path leading out of each built cliff bridge into the cleared forest corridor
+      cliffBridges.forEach(b => {
+        if (b.y > 24) return;
+        const [bw] = getSize(b.type, D);
+        const mx = (b.x + bw / 2) * TILE;
+        ctx.save();
+        const trailG = ctx.createLinearGradient(0, cliffBotY, 0, cliffBotY + 4.8 * TILE * Y_SCALE);
+        trailG.addColorStop(0, 'rgba(146, 120, 82, 0.78)');
+        trailG.addColorStop(0.6, 'rgba(134, 112, 74, 0.45)');
+        trailG.addColorStop(1, 'rgba(120, 102, 66, 0)');
+        ctx.fillStyle = trailG;
+        ctx.beginPath();
+        ctx.moveTo(mx - bw * TILE * 0.42, cliffBotY - 2);
+        ctx.quadraticCurveTo(mx - bw * TILE * 0.56, cliffBotY + 2.4 * TILE * Y_SCALE, mx - bw * TILE * 0.36, cliffBotY + 4.8 * TILE * Y_SCALE);
+        ctx.lineTo(mx + bw * TILE * 0.36, cliffBotY + 4.8 * TILE * Y_SCALE);
+        ctx.quadraticCurveTo(mx + bw * TILE * 0.56, cliffBotY + 2.4 * TILE * Y_SCALE, mx + bw * TILE * 0.42, cliffBotY - 2);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      });
     }
 
     const drawList = [];
@@ -567,46 +586,94 @@ window.TNS_RENDER = (() => {
       });
     });
 
-    // Daytime Animals (Distinct Rabbit & Antlered Deer!)
+    // Daytime Animals (5 distinct species: chicken, rabbit, sheep, deer, buffalo!)
     (state.animals || []).forEach(a => {
       if (!inView(a.x, a.y)) return;
       drawList.push({
         sortY: a.y,
         fn: () => {
           const sy = a.y * Y_SCALE;
-          const hop = Math.abs(Math.sin(nowSec * (a.kind === 'rabbit' ? 5.5 : 3.5) + a.id)) * (a.kind === 'rabbit' ? 2.5 : 1.5);
+          const isGrazing = (a.grazeTimer || 0) > 0;
+          const hop = isGrazing ? 0 : Math.abs(Math.sin(nowSec * (a.kind === 'rabbit' || a.kind === 'chicken' ? 5.5 : 3.4) + a.id)) * (a.kind === 'rabbit' ? 2.5 : 1.4);
+          const grazeBob = isGrazing ? Math.sin(nowSec * 3.5 + a.id) * 1.4 + 2.2 : 0;
+          const shW = a.kind === 'buffalo' ? 13 : (a.kind === 'deer' ? 10 : (a.kind === 'sheep' ? 8.5 : 5.5));
           ctx.fillStyle = 'rgba(18, 22, 16, 0.28)';
-          ctx.beginPath(); ctx.ellipse(a.x, sy + 5, a.kind === 'deer' ? 10 : 6, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-          if (a.kind === 'deer') {
-            // Legs
+          ctx.beginPath(); ctx.ellipse(a.x, sy + 5, shW, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+
+          ctx.save();
+          ctx.translate(a.x, sy);
+          if (a.facing && a.facing < 0) ctx.scale(-1, 1);
+
+          if (a.kind === 'buffalo') {
+            // Heavy dark horned buffalo
+            ctx.fillStyle = '#2d2624';
+            ctx.fillRect(-9, 0 - hop * 0.25, 3, 6); ctx.fillRect(5, 0 - hop * 0.25, 3, 6);
+            ctx.fillStyle = '#3d3330';
+            ctx.beginPath(); ctx.ellipse(0, -4 - hop, 12.5, 7.2, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#2b2320';
+            ctx.beginPath(); ctx.ellipse(8, -7 - hop, 6.2, 5.4, 0, 0, Math.PI * 2); ctx.fill(); // hump/shoulder
+            ctx.beginPath(); ctx.ellipse(12, -5 - hop + grazeBob, 5.2, 4.2, 0.2, 0, Math.PI * 2); ctx.fill(); // head
+            // Curved wide horns
+            ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(11, -8 - hop + grazeBob); ctx.quadraticCurveTo(8, -14 - hop + grazeBob, 14, -14 - hop + grazeBob);
+            ctx.moveTo(14, -8 - hop + grazeBob); ctx.quadraticCurveTo(18, -13 - hop + grazeBob, 15, -14 - hop + grazeBob);
+            ctx.stroke();
+          } else if (a.kind === 'deer') {
             ctx.fillStyle = '#6e4522';
-            ctx.fillRect(a.x - 6, sy + 1 - hop * 0.3, 2, 5);
-            ctx.fillRect(a.x + 3, sy + 1 - hop * 0.3, 2, 5);
-            // Body & neck
+            ctx.fillRect(-6, 1 - hop * 0.3, 2, 5); ctx.fillRect(3, 1 - hop * 0.3, 2, 5);
             ctx.fillStyle = '#9e6b3b';
-            ctx.beginPath(); ctx.ellipse(a.x, sy - 2 - hop, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(0, -2 - hop, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#e6d5bc';
-            ctx.beginPath(); ctx.arc(a.x - 8, sy - 2 - hop, 2.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(-8, -2 - hop, 2.2, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#8b5a2e';
-            ctx.fillRect(a.x + 5, sy - 9 - hop, 4, 8);
-            // Head & antlers
+            ctx.fillRect(5, -9 - hop + grazeBob * 0.6, 4, 8);
             ctx.fillStyle = '#a87444';
-            ctx.beginPath(); ctx.ellipse(a.x + 9, sy - 10 - hop, 4.8, 3.4, 0.15, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(9, -10 - hop + grazeBob, 4.8, 3.4, 0.15, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = '#5c3c20'; ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.moveTo(a.x + 8, sy - 13 - hop); ctx.lineTo(a.x + 5, sy - 19 - hop);
-            ctx.moveTo(a.x + 6, sy - 16 - hop); ctx.lineTo(a.x + 9, sy - 18 - hop);
-            ctx.moveTo(a.x + 10, sy - 13 - hop); ctx.lineTo(a.x + 13, sy - 18 - hop);
+            ctx.moveTo(8, -13 - hop + grazeBob); ctx.lineTo(5, -19 - hop + grazeBob);
+            ctx.moveTo(6, -16 - hop + grazeBob); ctx.lineTo(9, -18 - hop + grazeBob);
+            ctx.moveTo(10, -13 - hop + grazeBob); ctx.lineTo(13, -18 - hop + grazeBob);
             ctx.stroke();
+          } else if (a.kind === 'sheep') {
+            // Fluffy wool sheep with dark face
+            ctx.fillStyle = '#38322c';
+            ctx.fillRect(-5, 1 - hop * 0.3, 2, 4.5); ctx.fillRect(3, 1 - hop * 0.3, 2, 4.5);
+            ctx.fillStyle = '#e8e4da';
+            ctx.beginPath(); ctx.ellipse(0, -3 - hop, 8.2, 5.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#f3efe6';
+            ctx.beginPath(); ctx.arc(-3, -5 - hop, 3.8, 0, Math.PI * 2); ctx.arc(2.5, -5.2 - hop, 3.6, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#3b3530';
+            ctx.beginPath(); ctx.ellipse(8, -4.5 - hop + grazeBob, 3.6, 2.8, 0.2, 0, Math.PI * 2); ctx.fill();
+          } else if (a.kind === 'chicken') {
+            // Little speckled farm chicken with red comb & yellow beak
+            ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(-1.5, 1); ctx.lineTo(-1.5, 4); ctx.moveTo(2, 1); ctx.lineTo(2, 4); ctx.stroke();
+            ctx.fillStyle = '#efe8d8';
+            ctx.beginPath(); ctx.ellipse(0, -1.5 - hop, 4.5, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#f5f0e6';
+            ctx.beginPath(); ctx.arc(3.5, -4.2 - hop + grazeBob * 0.7, 2.4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath(); ctx.arc(3.4, -6.8 - hop + grazeBob * 0.7, 1.3, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath(); ctx.moveTo(5.6, -4.2 - hop + grazeBob * 0.7); ctx.lineTo(8, -3.5 - hop + grazeBob * 0.7); ctx.lineTo(5.6, -3 - hop + grazeBob * 0.7); ctx.closePath(); ctx.fill();
           } else {
             // Rabbit with fluffy tail & long ears
             ctx.fillStyle = '#e8e4dc';
-            ctx.beginPath(); ctx.ellipse(a.x, sy - 1 - hop, 5.5, 3.8, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.arc(a.x - 5.2, sy - 1.5 - hop, 2, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.arc(a.x + 4.5, sy - 4 - hop, 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(0, -1 - hop, 5.5, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(-5.2, -1.5 - hop, 2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(4.5, -4 - hop + grazeBob * 0.6, 3.2, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#d4cfc5';
-            ctx.beginPath(); ctx.ellipse(a.x + 3.5, sy - 8.5 - hop, 1.3, 3.5, -0.2, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.ellipse(a.x + 5.8, sy - 8.2 - hop, 1.3, 3.5, 0.15, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(3.5, -8.5 - hop + grazeBob * 0.6, 1.3, 3.5, -0.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(5.8, -8.2 - hop + grazeBob * 0.6, 1.3, 3.5, 0.15, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+
+          // Small HP bar only when damaged
+          if (a.maxHp && a.hp < a.maxHp) {
+            ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 10, sy - 20, 20, 3);
+            ctx.fillStyle = '#ef4444'; ctx.fillRect(a.x - 10, sy - 20, 20 * Math.max(0, a.hp / a.maxHp), 3);
           }
         }
       });
@@ -1289,36 +1356,29 @@ window.TNS_RENDER = (() => {
       }
     }
 
-    if (b.type !== 'wall' && b.type !== 'decor_lantern') {
-      ctx.fillStyle = 'rgba(15,23,42,0.85)';
-      ctx.beginPath(); ctx.roundRect(bx + bw - 20, by - 14, 19, 13, 4); ctx.fill();
-      ctx.fillStyle = '#fde047'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('L' + b.lv, bx + bw - 10.5, by - 5);
-
-      if (state && b.built && !b.upgrading) {
-        const def = D.BUILDINGS[b.type];
-        // Idle worker warning pill (!) for production/guard buildings with 0 assigned villagers
-        if (def && def.workers > 0 && state.namedAfterTutorial) {
-          const hasWorker = (state.villagers || []).some(v => !v.dead && v.jobBuildingId === b.id);
-          if (!hasWorker) {
-            const bob = Math.sin(nowSec * 4.5 + b.id) * 1.5;
-            ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
-            ctx.beginPath(); ctx.arc(bx + 8, by - 8 + bob, 6.2, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#1e293b'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText('!', bx + 8, by - 5 + bob);
-          }
+    if (b.type !== 'wall' && b.type !== 'decor_lantern' && state && b.built && !b.upgrading) {
+      const def = D.BUILDINGS[b.type];
+      // Compact idle worker indicator (!) for production/guard buildings with 0 assigned villagers
+      if (def && def.workers > 0 && state.namedAfterTutorial) {
+        const hasWorker = (state.villagers || []).some(v => !v.dead && v.jobBuildingId === b.id);
+        if (!hasWorker) {
+          const bob = Math.sin(nowSec * 4.5 + b.id) * 1.1;
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.90)';
+          ctx.beginPath(); ctx.arc(bx + 7, by - 6 + bob, 4.3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1e293b'; ctx.font = 'bold 6.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('!', bx + 7, by - 3.8 + bob);
         }
-        // Subtle green-gold synergy star (★) when linked bonus building is nearby
-        const near = (t, r = 6) => (state.buildings || []).some(o => o.built && o.type === t && Math.hypot(o.x - b.x, o.y - b.y) <= r);
-        const synActive = ((b.type === 'farm' || b.type === 'ranch') && near('well', 6)) ||
-                          (b.type === 'cookhouse' && near('hut', 6)) ||
-                          ((b.type === 'workshop' || b.type === 'blacksmith') && near('warehouse', 6));
-        if (synActive) {
-          ctx.fillStyle = 'rgba(16, 185, 129, 0.88)';
-          ctx.beginPath(); ctx.arc(bx + bw - 28, by - 7.5, 5.2, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText('★', bx + bw - 28, by - 4.8);
-        }
+      }
+      // Compact green-gold synergy star (★) when linked bonus building is nearby
+      const near = (t, r = 6) => (state.buildings || []).some(o => o.built && o.type === t && Math.hypot(o.x - b.x, o.y - b.y) <= r);
+      const synActive = ((b.type === 'farm' || b.type === 'ranch') && near('well', 6)) ||
+                        (b.type === 'cookhouse' && near('hut', 6)) ||
+                        ((b.type === 'workshop' || b.type === 'blacksmith') && near('warehouse', 6));
+      if (synActive) {
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.85)';
+        ctx.beginPath(); ctx.arc(bx + bw - 7, by - 6, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 5.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('★', bx + bw - 7, by - 4.1);
       }
     }
     if (b.upgrading) {
