@@ -402,19 +402,47 @@ window.TNS_RENDER = (() => {
       });
     });
 
-    // Daytime Animals
+    // Daytime Animals (Distinct Rabbit & Antlered Deer!)
     (state.animals || []).forEach(a => {
       if (!inView(a.x, a.y)) return;
       drawList.push({
         sortY: a.y,
         fn: () => {
           const sy = a.y * Y_SCALE;
-          const hop = Math.abs(Math.sin(nowSec * 4 + a.id)) * 2;
+          const hop = Math.abs(Math.sin(nowSec * (a.kind === 'rabbit' ? 5.5 : 3.5) + a.id)) * (a.kind === 'rabbit' ? 2.5 : 1.5);
           ctx.fillStyle = 'rgba(18, 22, 16, 0.28)';
-          ctx.beginPath(); ctx.ellipse(a.x, sy + 5, 8, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = a.kind === 'deer' ? '#9a6434' : '#dedcd6';
-          ctx.beginPath(); ctx.ellipse(a.x, sy - hop, a.kind === 'deer' ? 9 : 5.5, a.kind === 'deer' ? 5.5 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(a.x + (a.kind === 'deer' ? 7 : 4.5), sy - 3.5 - hop, a.kind === 'deer' ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(a.x, sy + 5, a.kind === 'deer' ? 10 : 6, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+          if (a.kind === 'deer') {
+            // Legs
+            ctx.fillStyle = '#6e4522';
+            ctx.fillRect(a.x - 6, sy + 1 - hop * 0.3, 2, 5);
+            ctx.fillRect(a.x + 3, sy + 1 - hop * 0.3, 2, 5);
+            // Body & neck
+            ctx.fillStyle = '#9e6b3b';
+            ctx.beginPath(); ctx.ellipse(a.x, sy - 2 - hop, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#e6d5bc';
+            ctx.beginPath(); ctx.arc(a.x - 8, sy - 2 - hop, 2.2, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#8b5a2e';
+            ctx.fillRect(a.x + 5, sy - 9 - hop, 4, 8);
+            // Head & antlers
+            ctx.fillStyle = '#a87444';
+            ctx.beginPath(); ctx.ellipse(a.x + 9, sy - 10 - hop, 4.8, 3.4, 0.15, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#5c3c20'; ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(a.x + 8, sy - 13 - hop); ctx.lineTo(a.x + 5, sy - 19 - hop);
+            ctx.moveTo(a.x + 6, sy - 16 - hop); ctx.lineTo(a.x + 9, sy - 18 - hop);
+            ctx.moveTo(a.x + 10, sy - 13 - hop); ctx.lineTo(a.x + 13, sy - 18 - hop);
+            ctx.stroke();
+          } else {
+            // Rabbit with fluffy tail & long ears
+            ctx.fillStyle = '#e8e4dc';
+            ctx.beginPath(); ctx.ellipse(a.x, sy - 1 - hop, 5.5, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(a.x - 5.2, sy - 1.5 - hop, 2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(a.x + 4.5, sy - 4 - hop, 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#d4cfc5';
+            ctx.beginPath(); ctx.ellipse(a.x + 3.5, sy - 8.5 - hop, 1.3, 3.5, -0.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(a.x + 5.8, sy - 8.2 - hop, 1.3, 3.5, 0.15, 0, Math.PI * 2); ctx.fill();
+          }
         }
       });
     });
@@ -426,7 +454,7 @@ window.TNS_RENDER = (() => {
       drawList.push({ sortY: v.y, fn: () => drawChibiVillager(ctx, v, v.x, v.y * Y_SCALE, nowSec, D, isCheering) });
     });
 
-    // Monsters & Bosses
+    // Monsters & Bosses (Distinct silhouettes: ears/wings/legs/tusks/horns!)
     state.monsters.forEach(m => {
       if (!inView(m.x, m.y)) return;
       drawList.push({
@@ -450,10 +478,61 @@ window.TNS_RENDER = (() => {
           }
           ctx.fillStyle = 'rgba(0,0,0,0.34)';
           ctx.beginPath(); ctx.ellipse(m.x, sy + m.r * 0.65, m.r * 0.9, m.r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.col;
+
+          const bodyCol = m.hitFlash > 0 ? '#ffffff' : m.col;
+          if (m.flying) {
+            // Flapping bat wings
+            const flap = Math.sin(nowSec * 16 + m.id) * 7;
+            ctx.fillStyle = bodyCol;
+            ctx.beginPath();
+            ctx.moveTo(m.x, sy - 4);
+            ctx.quadraticCurveTo(m.x - m.r * 1.4, sy - 14 + flap, m.x - m.r * 1.8, sy + 2 + flap);
+            ctx.lineTo(m.x - 4, sy + 2);
+            ctx.moveTo(m.x, sy - 4);
+            ctx.quadraticCurveTo(m.x + m.r * 1.4, sy - 14 + flap, m.x + m.r * 1.8, sy + 2 + flap);
+            ctx.lineTo(m.x + 4, sy + 2);
+            ctx.fill();
+          } else if (m.poison && !m.isBoss) {
+            // Spider legs
+            ctx.strokeStyle = '#3b0764'; ctx.lineWidth = 2;
+            for (let side of [-1, 1]) {
+              for (let l = -1; l <= 1; l++) {
+                const wiggle = Math.sin(nowSec * 14 + l + m.id) * 2;
+                ctx.beginPath();
+                ctx.moveTo(m.x + side * 4, sy + l * 3);
+                ctx.lineTo(m.x + side * (m.r + 7), sy + l * 6 + wiggle);
+                ctx.stroke();
+              }
+            }
+          } else {
+            // Pointed wolf/boar/bear ears
+            ctx.fillStyle = bodyCol;
+            ctx.beginPath();
+            ctx.moveTo(m.x - m.r * 0.72, sy - m.r * 0.45);
+            ctx.lineTo(m.x - m.r * 0.42, sy - m.r * 1.25);
+            ctx.lineTo(m.x - m.r * 0.1, sy - m.r * 0.72);
+            ctx.moveTo(m.x + m.r * 0.72, sy - m.r * 0.45);
+            ctx.lineTo(m.x + m.r * 0.42, sy - m.r * 1.25);
+            ctx.lineTo(m.x + m.r * 0.1, sy - m.r * 0.72);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = bodyCol;
           ctx.beginPath(); ctx.arc(m.x, sy + pulse - m.r * 0.15, m.r, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = m.enraged ? '#ef4444' : (m.isBoss ? '#fde047' : '#d8b4fe');
           ctx.lineWidth = m.isBoss ? 3 : 1.5; ctx.stroke();
+
+          if (m.isBoss) {
+            // Crowned horns for bosses
+            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(m.x - m.r * 0.55, sy - m.r * 0.75);
+            ctx.quadraticCurveTo(m.x - m.r * 0.95, sy - m.r * 1.45, m.x - m.r * 0.35, sy - m.r * 1.35);
+            ctx.moveTo(m.x + m.r * 0.55, sy - m.r * 0.75);
+            ctx.quadraticCurveTo(m.x + m.r * 0.95, sy - m.r * 1.45, m.x + m.r * 0.35, sy - m.r * 1.35);
+            ctx.stroke();
+          }
+
           ctx.fillStyle = m.isBoss ? '#fef08a' : '#f0abfc';
           ctx.beginPath(); ctx.arc(m.x - m.r * 0.32, sy - 3 + pulse, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
           ctx.beginPath(); ctx.arc(m.x + m.r * 0.32, sy - 3 + pulse, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
@@ -664,10 +743,154 @@ window.TNS_RENDER = (() => {
       ctx.beginPath(); ctx.moveTo(cx - 4, cy - 8); ctx.lineTo(cx - 12, cy + 8); ctx.lineTo(cx + 4, cy + 8); ctx.closePath(); ctx.fill();
       // Patch detail
       ctx.fillStyle = '#dfd4bc'; ctx.fillRect(cx - 12, cy - 11, 6, 5);
+    } else if (b.type === 'woodcutter') {
+      // Timber lean-to shelter + stacked chopped logs + chopping stump with axe
+      ctx.fillStyle = '#5c3c24'; ctx.fillRect(cx - 24, cy - 16, 4, 24); ctx.fillRect(cx + 16, cy - 16, 4, 24);
+      ctx.fillStyle = '#7c5634';
+      ctx.beginPath(); ctx.moveTo(cx - 28, cy - 18); ctx.lineTo(cx + 24, cy - 14); ctx.lineTo(cx + 22, cy - 4); ctx.lineTo(cx - 26, cy - 8); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#3f2918'; ctx.lineWidth = 1.2; ctx.stroke();
+      for (let row = 0; row < 2; row++) {
+        for (let i = 0; i < 4 - row; i++) {
+          ctx.fillStyle = i % 2 === 0 ? '#9c6c42' : '#855832';
+          ctx.beginPath(); ctx.ellipse(cx - 18 + i * 7 + row * 3.5, cy + 8 - row * 5.5, 4, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#d4b082';
+          ctx.beginPath(); ctx.arc(cx - 18 + i * 7 + row * 3.5, cy + 8 - row * 5.5, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.fillStyle = '#6e492c'; ctx.fillRect(cx + 9, cy + 3, 9, 8);
+      ctx.fillStyle = '#c8a376'; ctx.beginPath(); ctx.ellipse(cx + 13.5, cy + 3, 4.5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx + 14, cy + 2); ctx.lineTo(cx + 19, cy - 6); ctx.stroke();
+    } else if (b.type === 'hunter') {
+      // Wooden drying rack with hides + hanging game + bow stand
+      ctx.fillStyle = '#5c3c24'; ctx.fillRect(cx - 20, cy - 18, 4, 28); ctx.fillRect(cx + 16, cy - 18, 4, 28);
+      ctx.fillStyle = '#6e4a2b'; ctx.fillRect(cx - 22, cy - 18, 44, 4);
+      // Stretched pelts
+      ctx.fillStyle = '#8f623d';
+      ctx.beginPath(); ctx.moveTo(cx - 13, cy - 14); ctx.lineTo(cx - 4, cy - 14); ctx.lineTo(cx - 6, cy + 2); ctx.lineTo(cx - 12, cy + 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#a87d52';
+      ctx.beginPath(); ctx.moveTo(cx + 2, cy - 14); ctx.lineTo(cx + 12, cy - 14); ctx.lineTo(cx + 10, cy + 4); ctx.lineTo(cx + 3, cy + 3); ctx.closePath(); ctx.fill();
+      // Small camp stool & basket
+      ctx.fillStyle = '#735032'; ctx.beginPath(); ctx.ellipse(cx - 14, cy + 10, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b48a54'; ctx.beginPath(); ctx.arc(cx + 14, cy + 9, 4.5, 0, Math.PI * 2); ctx.fill();
+    } else if (b.type === 'cookhouse') {
+      // Stone-and-timber cottage with warm thatch roof + chimney smoke
+      ctx.fillStyle = '#7a7e80'; ctx.beginPath(); ctx.roundRect(cx - 24, cy - 12, 48, 22, 3); ctx.fill();
+      ctx.fillStyle = '#47301e'; ctx.fillRect(cx - 6, cy - 2, 12, 12);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(cx + 11, cy - 6, 7, 6);
+      // Chimney
+      ctx.fillStyle = '#686e72'; ctx.fillRect(cx + 10, cy - 34, 9, 18);
+      // Thatch roof
+      ctx.fillStyle = '#b59656';
+      ctx.beginPath(); ctx.moveTo(cx, cy - 32); ctx.lineTo(cx - 30, cy - 8); ctx.lineTo(cx + 30, cy - 8); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#6b5328'; ctx.lineWidth = 1.4; ctx.stroke();
+      if (qParticles >= 0.4) {
+        for (let i = 0; i < 3; i++) {
+          const t = (nowSec * 0.45 + i * 0.33 + b.id) % 1;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(1 - t) * 0.36})`;
+          ctx.beginPath(); ctx.arc(cx + 14.5 + Math.sin(nowSec + i) * 5, cy - 36 - t * 24, 3.5 + t * 5.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    } else if (b.type === 'hut') {
+      // Evolves: thatch hut (Lv1) -> timber cottage (Lv2-3) -> stone medieval house (Lv4-5)
+      const wallCol = b.lv >= 4 ? '#9ea4a8' : (b.lv >= 2 ? '#8f653e' : '#7a5c3c');
+      const roofCol = b.lv >= 4 ? '#8c372d' : (b.lv >= 2 ? '#784e2c' : '#a68b52');
+      ctx.fillStyle = wallCol; ctx.beginPath(); ctx.roundRect(cx - 22, cy - 12, 44, 22, 3); ctx.fill();
+      ctx.fillStyle = '#3b2616'; ctx.fillRect(cx - 5, cy - 2, 10, 12);
+      ctx.fillStyle = '#f5c76b'; ctx.fillRect(cx + 10, cy - 6, 6, 5); ctx.fillRect(cx - 16, cy - 6, 6, 5);
+      ctx.fillStyle = roofCol;
+      ctx.beginPath(); ctx.moveTo(cx, cy - 30); ctx.lineTo(cx - 28, cy - 8); ctx.lineTo(cx + 28, cy - 8); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(30,22,14,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+    } else if (b.type === 'warehouse') {
+      ctx.fillStyle = b.lv >= 4 ? '#8b9196' : '#7c5838'; ctx.beginPath(); ctx.roundRect(cx - 26, cy - 16, 52, 26, 3); ctx.fill();
+      ctx.fillStyle = '#47301e'; ctx.fillRect(cx - 10, cy - 4, 20, 14);
+      ctx.fillStyle = '#5c4028';
+      ctx.beginPath(); ctx.moveTo(cx - 30, cy - 14); ctx.lineTo(cx, cy - 32); ctx.lineTo(cx + 30, cy - 14); ctx.closePath(); ctx.fill();
+      // Stacked crates
+      ctx.fillStyle = '#b48a54'; ctx.fillRect(cx + 16, cy + 2, 9, 9); ctx.strokeStyle = '#5c3c20'; ctx.lineWidth = 1; ctx.strokeRect(cx + 16, cy + 2, 9, 9);
+      ctx.fillStyle = '#a37945'; ctx.fillRect(cx - 24, cy + 3, 8, 8); ctx.strokeRect(cx - 24, cy + 3, 8, 8);
+    } else if (b.type === 'fishing_dock') {
+      ctx.fillStyle = '#7c5734'; ctx.fillRect(cx - 26, cy - 4, 52, 14);
+      ctx.strokeStyle = '#47301e'; ctx.lineWidth = 1.2;
+      for (let x = -20; x <= 20; x += 8) { ctx.beginPath(); ctx.moveTo(cx + x, cy - 4); ctx.lineTo(cx + x, cy + 10); ctx.stroke(); }
+      ctx.fillStyle = '#5c3c24'; ctx.fillRect(cx - 22, cy - 16, 3.5, 28); ctx.fillRect(cx + 18, cy - 16, 3.5, 28);
+      ctx.fillStyle = '#8b633c'; ctx.fillRect(cx - 24, cy - 16, 48, 3);
+      // Drying fish
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath(); ctx.ellipse(cx - 10 + i * 10, cy - 7, 2.2, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (b.type === 'sawmill') {
+      ctx.fillStyle = '#704d2f'; ctx.fillRect(cx - 24, cy - 14, 48, 22);
+      ctx.fillStyle = '#a17a4e';
+      ctx.beginPath(); ctx.moveTo(cx - 28, cy - 12); ctx.lineTo(cx, cy - 28); ctx.lineTo(cx + 28, cy - 12); ctx.closePath(); ctx.fill();
+      // Spinning saw blade
+      ctx.save(); ctx.translate(cx + 14, cy); ctx.rotate(nowSec * 3.5);
+      ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(7, 0); ctx.moveTo(0, -7); ctx.lineTo(0, 7); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#cfa773'; ctx.fillRect(cx - 20, cy + 2, 22, 4); ctx.fillRect(cx - 18, cy - 3, 20, 4);
+    } else if (b.type === 'mine') {
+      ctx.fillStyle = '#5c6266'; ctx.beginPath(); ctx.ellipse(cx, cy - 4, 28, 20, 0, Math.PI, Math.PI * 2); ctx.lineTo(cx + 28, cy + 10); ctx.lineTo(cx - 28, cy + 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1f2428'; ctx.beginPath(); ctx.roundRect(cx - 12, cy - 12, 24, 22, [8, 8, 0, 0]); ctx.fill();
+      ctx.strokeStyle = '#7c5534'; ctx.lineWidth = 3.5; ctx.strokeRect(cx - 13, cy - 12, 26, 22);
+      ctx.fillStyle = '#d98a36'; ctx.beginPath(); ctx.arc(cx + 18, cy + 6, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (b.type === 'brick_kiln') {
+      ctx.fillStyle = '#9e5638'; ctx.beginPath(); ctx.arc(cx, cy + 4, 20, Math.PI, Math.PI * 2); ctx.lineTo(cx + 20, cy + 10); ctx.lineTo(cx - 20, cy + 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#7c3f26'; ctx.fillRect(cx - 5, cy - 26, 10, 14);
+      ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.roundRect(cx - 7, cy - 2, 14, 12, [6, 6, 0, 0]); ctx.fill();
+      ctx.fillStyle = '#b45309'; ctx.fillRect(cx + 18, cy + 2, 10, 7);
+    } else if (b.type === 'workshop' || b.type === 'blacksmith') {
+      ctx.fillStyle = b.type === 'blacksmith' ? '#585d63' : '#7d5a3b';
+      ctx.beginPath(); ctx.roundRect(cx - 24, cy - 12, 48, 22, 3); ctx.fill();
+      ctx.fillStyle = b.type === 'blacksmith' ? '#3d4247' : '#8f693e';
+      ctx.beginPath(); ctx.moveTo(cx - 28, cy - 10); ctx.lineTo(cx, cy - 28); ctx.lineTo(cx + 28, cy - 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = b.type === 'blacksmith' ? '#f97316' : '#f5c76b';
+      ctx.fillRect(cx - 10, cy - 4, 10, 9);
+      ctx.fillStyle = '#334155'; ctx.fillRect(cx + 8, cy + 2, 10, 6);
+    } else if (b.type === 'farm') {
+      ctx.fillStyle = '#6b4e2e'; ctx.beginPath(); ctx.roundRect(cx - bw * 0.44, cy - hVisual * 0.36, bw * 0.88, hVisual * 0.72, 4); ctx.fill();
+      const sway = Math.sin(nowSec * 2 + b.id) * 1.5;
+      for (let r = -1; r <= 1; r++) {
+        ctx.fillStyle = '#c9a24b';
+        ctx.fillRect(cx - bw * 0.36 + sway, cy + r * 9 - 2, bw * 0.72, 4.5);
+      }
+    } else if (b.type === 'ranch') {
+      ctx.strokeStyle = '#7c5634'; ctx.lineWidth = 2.5;
+      ctx.strokeRect(cx - bw * 0.42, cy - hVisual * 0.32, bw * 0.84, hVisual * 0.64);
+      // Fluffy sheep inside paddock
+      for (let i = -1; i <= 1; i += 2) {
+        const sx = cx + i * 14 + Math.sin(nowSec + i) * 2;
+        ctx.fillStyle = '#e8e4da'; ctx.beginPath(); ctx.ellipse(sx, cy, 7, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3d3630'; ctx.beginPath(); ctx.arc(sx + 6, cy - 2, 2.8, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (b.type === 'well') {
+      ctx.fillStyle = '#7c8287'; ctx.beginPath(); ctx.ellipse(cx, cy + 3, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2d7a8f'; ctx.beginPath(); ctx.ellipse(cx, cy + 1, 9.5, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5c3c24'; ctx.fillRect(cx - 12, cy - 18, 3, 20); ctx.fillRect(cx + 9, cy - 18, 3, 20);
+      ctx.fillStyle = '#855832'; ctx.beginPath(); ctx.moveTo(cx, cy - 26); ctx.lineTo(cx - 16, cy - 14); ctx.lineTo(cx + 16, cy - 14); ctx.closePath(); ctx.fill();
+    } else if (b.type === 'watchtower') {
+      // Elevated timber/stone watchtower with torch!
+      ctx.fillStyle = b.lv >= 4 ? '#7c8287' : '#5c3c24';
+      ctx.fillRect(cx - 13, cy - 22, 4.5, 32); ctx.fillRect(cx + 8.5, cy - 22, 4.5, 32);
+      ctx.fillStyle = b.lv >= 4 ? '#949aa0' : '#855a36';
+      ctx.fillRect(cx - 16, cy - 28, 32, 12);
+      ctx.fillStyle = b.lv >= 4 ? '#8c372d' : '#78502e';
+      ctx.beginPath(); ctx.moveTo(cx, cy - 46); ctx.lineTo(cx - 20, cy - 28); ctx.lineTo(cx + 20, cy - 28); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(cx + 14, cy - 20, 3.2 + Math.sin(nowSec * 12) * 0.8, 0, Math.PI * 2); ctx.fill();
     } else if (b.type === 'wall') {
-      ctx.fillStyle = b.lv >= 5 ? '#7c848c' : (b.lv >= 3 ? '#8c613a' : '#6e4c2e');
-      ctx.beginPath(); ctx.roundRect(bx + 1, cy - 14, bw - 2, 22, 3); ctx.fill();
-      ctx.strokeStyle = '#3b2e22'; ctx.lineWidth = 1.2; ctx.stroke();
+      if (b.lv >= 8) {
+        ctx.fillStyle = '#3e444c'; ctx.beginPath(); ctx.roundRect(bx + 1, cy - 16, bw - 2, 24, 2); ctx.fill();
+        ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.moveTo(cx - 4, cy - 16); ctx.lineTo(cx, cy - 22); ctx.lineTo(cx + 4, cy - 16); ctx.fill();
+      } else if (b.lv >= 4) {
+        ctx.fillStyle = '#7c848c'; ctx.beginPath(); ctx.roundRect(bx + 1, cy - 15, bw - 2, 23, 2); ctx.fill();
+        ctx.fillStyle = '#9aa1a8'; ctx.fillRect(bx + 2, cy - 18, 6, 4); ctx.fillRect(bx + bw - 8, cy - 18, 6, 4);
+      } else {
+        // Sharpened wooden palisade logs
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = i % 2 === 0 ? '#78512f' : '#634124';
+          ctx.beginPath(); ctx.moveTo(bx + 3 + i * 7, cy + 8); ctx.lineTo(bx + 3 + i * 7, cy - 12); ctx.lineTo(bx + 6.5 + i * 7, cy - 17); ctx.lineTo(bx + 10 + i * 7, cy - 12); ctx.lineTo(bx + 10 + i * 7, cy + 8); ctx.closePath(); ctx.fill();
+        }
+      }
     } else if (b.type === 'windmill') {
       ctx.fillStyle = '#cfc7b8';
       ctx.beginPath(); ctx.moveTo(cx - 16, cy + 12); ctx.lineTo(cx - 9, cy - 28); ctx.lineTo(cx + 9, cy - 28); ctx.lineTo(cx + 16, cy + 12); ctx.closePath(); ctx.fill();
@@ -675,39 +898,52 @@ window.TNS_RENDER = (() => {
       ctx.strokeStyle = '#f5e9cf'; ctx.lineWidth = 3.5;
       ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(24, 0); ctx.moveTo(0, -24); ctx.lineTo(0, 24); ctx.stroke();
       ctx.restore();
+    } else if (b.type === 'decor_lantern') {
+      ctx.fillStyle = '#334155'; ctx.fillRect(cx - 1.5, cy - 22, 3, 28);
+      ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(cx, cy - 22, 4.5, 0, Math.PI * 2); ctx.fill();
+    } else if (b.type === 'decor_statue') {
+      ctx.fillStyle = '#64748b'; ctx.fillRect(cx - 14, cy + 2, 28, 10);
+      ctx.fillStyle = '#94a3b8'; ctx.fillRect(cx - 7, cy - 16, 14, 18);
+      ctx.beginPath(); ctx.arc(cx, cy - 22, 6, 0, Math.PI * 2); ctx.fill();
+    } else if (b.type === 'trade_port') {
+      ctx.fillStyle = '#7c5734'; ctx.fillRect(cx - 32, cy - 2, 64, 14);
+      ctx.fillStyle = '#8b633c'; ctx.fillRect(cx - 26, cy - 18, 30, 18);
+      ctx.fillStyle = '#a68b52'; ctx.beginPath(); ctx.moveTo(cx - 11, cy - 30); ctx.lineTo(cx - 30, cy - 16); ctx.lineTo(cx + 8, cy - 16); ctx.closePath(); ctx.fill();
+      // Moored sailboat bobbing
+      const bob = Math.sin(nowSec * 2) * 2;
+      ctx.fillStyle = '#5c3c24'; ctx.beginPath(); ctx.ellipse(cx + 24, cy + 8 + bob, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f5f0e6'; ctx.beginPath(); ctx.moveTo(cx + 24, cy - 18 + bob); ctx.lineTo(cx + 35, cy + 2 + bob); ctx.lineTo(cx + 24, cy + 2 + bob); ctx.closePath(); ctx.fill();
     } else {
-      // Richer timber-and-thatch / stone medieval structure (no flat box!)
-      const wallCol = b.lv >= 4 ? '#a7acb0' : (b.lv >= 2 ? '#8f653e' : '#78583a');
-      const roofCol = b.lv >= 4 ? '#8f3a2e' : (b.lv >= 2 ? '#78512f' : '#a1864d');
+      // Polished timber/stone fallback for tannery, weaver, smelter, apothecary, infirmary, barracks
+      const palettes = {
+        tannery: ['#805a38', '#996d44', '#f5c76b'],
+        weaver: ['#a89b8c', '#7c4d63', '#f5e9cf'],
+        smelter: ['#5c6066', '#3d4147', '#f97316'],
+        apothecary: ['#6e6150', '#3f6a4f', '#4ade80'],
+        infirmary: ['#d4d0c8', '#9e3e35', '#ef4444'],
+        barracks: ['#7c8287', '#7f1d1d', '#fde047']
+      };
+      const [wallCol, roofCol, accentCol] = palettes[b.type] || ['#826142', '#6b4d2e', '#f5c76b'];
       const wHalf = bw * 0.42, hWall = 20;
-      ctx.fillStyle = wallCol;
-      ctx.beginPath(); ctx.roundRect(cx - wHalf, cy - hWall + 8, wHalf * 2, hWall, 3); ctx.fill();
-      // Door
-      ctx.fillStyle = '#3e2918'; ctx.fillRect(cx - 5, cy - 2, 10, 10);
-      // Warm glowing window
-      ctx.fillStyle = '#f5c76b'; ctx.fillRect(cx + wHalf * 0.35, cy - 5, 6, 5);
-      // Pitched thatch/tile roof
+      ctx.fillStyle = wallCol; ctx.beginPath(); ctx.roundRect(cx - wHalf, cy - hWall + 8, wHalf * 2, hWall, 3); ctx.fill();
+      ctx.fillStyle = '#3b2616'; ctx.fillRect(cx - 5, cy - 2, 10, 10);
+      ctx.fillStyle = accentCol; ctx.fillRect(cx + wHalf * 0.35, cy - 5, 6, 5);
       ctx.fillStyle = roofCol;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - hWall - 14);
-      ctx.lineTo(cx - wHalf - 6, cy - hWall + 10);
-      ctx.lineTo(cx + wHalf + 6, cy - hWall + 10);
-      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx, cy - hWall - 14); ctx.lineTo(cx - wHalf - 6, cy - hWall + 10); ctx.lineTo(cx + wHalf + 6, cy - hWall + 10); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(30,22,14,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
-      // Chimney smoke for cookhouse / smelter / brick_kiln
-      if (qParticles >= 0.4 && (b.type === 'cookhouse' || b.type === 'smelter' || b.type === 'brick_kiln')) {
+      if (b.type === 'infirmary') {
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(cx - 2, cy - hWall - 4, 4, 10); ctx.fillRect(cx - 5, cy - hWall - 1, 10, 4);
+      }
+      if (qParticles >= 0.4 && b.type === 'smelter') {
         for (let i = 0; i < 2; i++) {
           const t = (nowSec * 0.45 + i * 0.5 + b.id) % 1;
           ctx.fillStyle = `rgba(226, 232, 240, ${(1 - t) * 0.35})`;
-          ctx.beginPath(); ctx.arc(cx + wHalf * 0.45 + Math.sin(nowSec + i) * 5, cy - hWall - 16 - t * 24, 4 + t * 6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx + 12 + Math.sin(nowSec + i) * 5, cy - hWall - 18 - t * 22, 4 + t * 6, 0, Math.PI * 2); ctx.fill();
         }
       }
-      ctx.font = `${Math.min(20, Math.max(13, bw * 0.25))}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(D.BUILDINGS[b.type].ico, cx, cy - hWall + 1);
     }
 
-    if (b.type !== 'wall') {
+    if (b.type !== 'wall' && b.type !== 'decor_lantern') {
       ctx.fillStyle = 'rgba(15,23,42,0.85)';
       ctx.beginPath(); ctx.roundRect(bx + bw - 20, by - 14, 19, 13, 4); ctx.fill();
       ctx.fillStyle = '#fde047'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
@@ -723,17 +959,30 @@ window.TNS_RENDER = (() => {
     const working = v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight';
     const cheerHop = isCheering ? -Math.abs(Math.sin(nowSec * 9 + v.id)) * 7 : 0;
     const bob = (working ? Math.sin(nowSec * 12 + v.id) * 2 : 0) + cheerHop;
-    ctx.fillStyle = 'rgba(18, 22, 14, 0.30)';
-    ctx.beginPath(); ctx.ellipse(vx, vy + 4, 7, 2.8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = v.gender === 'M' ? '#3b6a91' : '#9c524f';
-    ctx.beginPath(); ctx.roundRect(vx - 5.5, vy - 7 + bob, 11, 10, 3.5); ctx.fill();
+    // Soft shadow
+    ctx.fillStyle = 'rgba(18, 22, 14, 0.32)';
+    ctx.beginPath(); ctx.ellipse(vx, vy + 4, 7.5, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+    // Boots
+    ctx.fillStyle = '#3d2c1e';
+    ctx.fillRect(vx - 4, vy + 1 + bob * 0.4, 3, 3.5);
+    ctx.fillRect(vx + 1, vy + 1 + bob * 0.4, 3, 3.5);
+    // Backpack hint
+    ctx.fillStyle = '#78512f';
+    ctx.fillRect(vx - 7.5, vy - 7 + bob, 3, 7);
+    // Tunic matching survivor palette
+    ctx.fillStyle = v.gender === 'M' ? '#3d698c' : '#8f5848';
+    ctx.beginPath(); ctx.roundRect(vx - 5.5, vy - 8 + bob, 11, 10, 3); ctx.fill();
+    // Belt
+    ctx.fillStyle = '#47301e'; ctx.fillRect(vx - 5.5, vy - 1 + bob, 11, 1.8);
+    // Head
     ctx.fillStyle = '#ecc99c';
-    ctx.beginPath(); ctx.arc(vx, vy - 12 + bob, 5.8, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = v.gender === 'M' ? '#2c241d' : '#634025';
-    ctx.beginPath(); ctx.arc(vx, vy - 13.5 + bob, 5.8, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(vx, vy - 13 + bob, 5.6, 0, Math.PI * 2); ctx.fill();
+    // Hair
+    ctx.fillStyle = v.gender === 'M' ? '#2c221b' : '#5e3c22';
+    ctx.beginPath(); ctx.arc(vx, vy - 14.5 + bob, 5.6, Math.PI, Math.PI * 2); ctx.fill();
     if (isCheering) {
       ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('🎉', vx, vy - 24 + bob);
+      ctx.fillText('🎉', vx, vy - 25 + bob);
     }
     if (v.equip.main && D.ITEMS[v.equip.main]) {
       const swing = (v.state === 'fight' || v.state === 'build') ? Math.sin(nowSec * 18 + v.id) * 0.5 : (isCheering ? -0.9 : 0);
@@ -743,13 +992,13 @@ window.TNS_RENDER = (() => {
     }
     if (v.carrying && D.RESOURCES[v.carrying.key]) {
       ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(D.RESOURCES[v.carrying.key].ico, vx, vy - 22 + bob);
+      ctx.fillText(D.RESOURCES[v.carrying.key].ico, vx, vy - 23 + bob);
     } else if (!isCheering && v.statPts > 0) {
       const floatY = Math.sin(nowSec * 5) * 2;
       ctx.fillStyle = '#22c55e';
-      ctx.beginPath(); ctx.moveTo(vx, vy - 31 + floatY); ctx.lineTo(vx - 9, vy - 21 + floatY); ctx.lineTo(vx + 9, vy - 21 + floatY); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(vx, vy - 32 + floatY); ctx.lineTo(vx - 9, vy - 22 + floatY); ctx.lineTo(vx + 9, vy - 22 + floatY); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#052e16'; ctx.font = 'bold 6.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('EXP', vx, vy - 23 + floatY);
+      ctx.fillText('EXP', vx, vy - 24 + floatY);
     }
     ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 8.5px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(v.name, vx, vy + 12);
