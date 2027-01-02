@@ -179,10 +179,38 @@ window.TNS_RENDER = (() => {
       ctx.fillText('🥩', c.x, c.y - 7);
     });
 
-    // 6. MULTI-TILE ILLUSTRATED BUILDINGS + EMBER/SMOKE PARTICLES
+    // 6. MULTI-TILE ILLUSTRATED BUILDINGS + SYNERGY AURAS + EMBER/SMOKE PARTICLES
     state.buildings.filter(b => b.type !== 'road').forEach(b => {
       const [bw, bh] = getSize(b.type, D);
       if (b.x + bw < minX - 1 || b.x > maxX + 1 || b.y + bh < minY - 1 || b.y > maxY + 1) return;
+      if (b.built && qParticles >= 0.4) {
+        const cx = (b.x + bw / 2) * TILE, cy = (b.y + bh / 2) * TILE;
+        if (b.type === 'well') {
+          ctx.save();
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.22 + Math.sin(nowSec * 2 + b.id) * 0.08})`;
+          ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
+          ctx.beginPath(); ctx.arc(cx, cy, TILE * 5, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        } else if (b.type === 'workshop' || b.type === 'blacksmith') {
+          const hasWh = state.buildings.some(w => w.built && w.type === 'warehouse' && Math.hypot(w.x - b.x, w.y - b.y) <= 6);
+          if (hasWh) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(cx, cy, Math.max(bw, bh) * TILE * 0.62, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+        } else if (b.type === 'cookhouse') {
+          const hasHut = state.buildings.some(h => h.built && h.type === 'hut' && Math.hypot(h.x - b.x, h.y - b.y) <= 6);
+          if (hasHut) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(74, 222, 128, 0.28)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(cx, cy, Math.max(bw, bh) * TILE * 0.62, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
       drawBuilding(ctx, b, nowSec, D);
       if (b.built && qParticles >= 0.4) {
         const cx = (b.x + bw / 2) * TILE, cy = (b.y + bh / 2) * TILE;
@@ -243,21 +271,36 @@ window.TNS_RENDER = (() => {
       drawChibiVillager(ctx, v, nowSec, D, isCheering);
     });
 
-    // 9. NIGHT MONSTERS & BOSSES (with white hit-flash!)
+    // 9. NIGHT MONSTERS & BOSSES (with white hit-flash, Enrage & skill pulse rings!)
     state.monsters.forEach(m => {
       if (!inView(m.x, m.y)) return;
       const pulse = Math.sin(nowSec * 7 + m.id) * 0.8;
+      if (m.enraged) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.5 + Math.sin(nowSec * 12) * 0.3})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r + 7 + Math.sin(nowSec * 10) * 2, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      if (m.skillPulse > 0) {
+        const k = 1 - m.skillPulse;
+        ctx.save();
+        ctx.strokeStyle = m.bossDay === 60 ? `rgba(168, 85, 247, ${m.skillPulse})` : `rgba(251, 146, 60, ${m.skillPulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r + k * 78, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath(); ctx.ellipse(m.x, m.y + m.r * 0.7, m.r * 0.9, m.r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.col;
       ctx.beginPath(); ctx.arc(m.x, m.y + pulse, m.r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = m.isBoss ? '#fde047' : '#d8b4fe';
+      ctx.strokeStyle = m.enraged ? '#ef4444' : (m.isBoss ? '#fde047' : '#d8b4fe');
       ctx.lineWidth = m.isBoss ? 3 : 1.5; ctx.stroke();
       ctx.fillStyle = m.isBoss ? '#fef08a' : '#f0abfc';
       ctx.beginPath(); ctx.arc(m.x - m.r * 0.32, m.y - 2 + pulse, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(m.x + m.r * 0.32, m.y - 2 + pulse, m.isBoss ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#000'; ctx.fillRect(m.x - 15, m.y - m.r - 9, 30, 4);
-      ctx.fillStyle = '#ef4444'; ctx.fillRect(m.x - 15, m.y - m.r - 9, 30 * Math.max(0, m.hp / m.maxHp), 4);
+      ctx.fillStyle = m.enraged ? '#fb923c' : '#ef4444'; ctx.fillRect(m.x - 15, m.y - m.r - 9, 30 * Math.max(0, m.hp / m.maxHp), 4);
     });
 
     // 10. PROJECTILES

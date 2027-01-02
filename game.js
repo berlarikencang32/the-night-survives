@@ -587,7 +587,8 @@
         x: bpos.x, y: bpos.y, hp: bhp, maxHp: bhp,
         dmg: Math.round(b.dmg * dmgDiff), spd: b.spd, col: b.col, r: b.r,
         coins: Math.round((b.coins || 0) * (diff.coinMult || 1)),
-        drops: b.drops, atkCd: 0, skillCd: 10, bossSkillTier: diff.bossSkillTier ?? 1
+        drops: b.drops, atkCd: 0, skillCd: 10, bossDay: d, skillPulse: 0,
+        bossSkillTier: diff.bossSkillTier ?? 1, enraged: false
       });
       showToast(`⚠️ MALAM BOSS HARI ${d}: ${b.name} MUNCUL!`);
     } else if (maxCount > 0) {
@@ -662,7 +663,8 @@
           moveToward(v, hc.x, hc.y, dt);
         } else {
           if (home && (home.type === 'hut' || home.type === 'tent')) v.sheltered = true;
-          const rec = home && home.type === 'hut' ? (8 + home.lv * 5) : 6;
+          const nearCook = home && home.type === 'hut' && state.buildings.some(ck => ck.built && ck.type === 'cookhouse' && dist(ck.x, ck.y, home.x, home.y) <= 6);
+          const rec = (home && home.type === 'hut' ? (8 + home.lv * 5) : 6) * (nearCook ? 1.2 : 1.0);
           v.energy = Math.min(100, v.energy + rec * dt);
           v.hp = Math.min(v.maxHp, v.hp + rec * 0.6 * dt);
           if (v.energy >= 90 && !night) { v.state = 'idle'; v.sheltered = false; }
@@ -989,10 +991,24 @@
   }
 
   function damageMonster(m, dmg, attacker) {
-    m.hp -= dmg;
+    // Day 80 Boss: Stone Meteor Armor reduces damage from bare hands / Tier 1 weapons (tier >= 1)
+    let finalDmg = dmg;
+    if (m.isBoss && m.bossDay === 80 && (m.bossSkillTier || 0) >= 1) {
+      const wepTier = attacker?.equip?.main ? (D.ITEMS[attacker.equip.main]?.tier || 0) : 0;
+      if (wepTier < 3) finalDmg = Math.max(2, dmg * (m.bossSkillTier >= 2 ? 0.55 : 0.72));
+    }
+    m.hp -= finalDmg;
     m.hitFlash = 1.0;
     if (window.TNS_AUDIO) window.TNS_AUDIO.play('hit');
-    spawnFloatText(m.x + (Math.random() - 0.5) * 10, m.y - m.r - 6, `-${Math.round(dmg)}`, '#fca5a5');
+    spawnFloatText(m.x + (Math.random() - 0.5) * 10, m.y - m.r - 6, `-${Math.round(finalDmg)}`, '#fca5a5');
+    // Day 40 Boss: Thorns reflect on melee attackers (tier >= 1)
+    if (m.isBoss && m.bossDay === 40 && (m.bossSkillTier || 0) >= 1 && attacker && !attacker.dead) {
+      const dAtk = dist(m.x, m.y, attacker.x, attacker.y);
+      if (dAtk <= 64) {
+        const refl = Math.round(finalDmg * (m.bossSkillTier >= 2 ? 0.2 : 0.12));
+        if (refl > 0) attacker.hp = Math.max(1, attacker.hp - refl);
+      }
+    }
     if (attacker) gainXp(attacker, 6);
     if (m.hp <= 0) {
       // Leave Carcass on the ground for Hunter to harvest!
@@ -1016,12 +1032,67 @@
   function updateMonsters(dt) {
     const bf = state.buildings.find(b => b.type === 'bonfire');
     const bfC = bf ? bCenter(bf) : { x: 44 * TILE, y: 58 * TILE };
-    const lightR = bf ? (150 + bf.lv * 26) : 120;
+    const hasTitan = state.monsters.some(m => m.isLastBoss && (m.bossSkillTier || 0) >= 1);
+    const lightR = (bf ? (150 + bf.lv * 26) : 120) * (hasTitan ? 0.72 : 1.0);
 
     state.monsters.forEach(m => {
       if (m.atkCd > 0) m.atkCd -= dt;
+      if (m.skillPulse > 0) m.skillPulse = Math.max(0, m.skillPulse - dt * 1.4);
+
+      // Nightmare Enrage (<35% HP, bossSkillTier >= 3)
+      if (m.isBoss && (m.bossSkillTier || 0) >= 3 && !m.enraged && m.hp < m.maxHp * 0.35) {
+        m.enraged = true;
+        m.dmg = Math.round(m.dmg * 1.25);
+        m.skillPulse = 1.0;
+        spawnFloatText(m.x, m.y - m.r - 20, '🔥 ENRAGE!', '#ef4444');
+        showToast(`🔥 ${m.name} mengamuk (ENRAGE)!`);
+      }
+
+      // Unique Boss Active Skills (tier 0 = locked on Mudah!)
+      if (m.isBoss && (m.bossSkillTier || 0) >= 1) {
+        m.skillCd = (m.skillCd ?? 10) - dt;
+        if (m.skillCd <= 0) {
+          m.skillCd = m.enraged ? 9 : 13;
+          const tier = m.bossSkillTier;
+          m.skillPulse = 1.0;
+          if (m.bossDay === 20 && state.monsters.length < 28) {
+            const count = tier >= 2 ? 3 : 1;
+            const wolf = D.MONSTERS.find(x => x.id === 'wolf');
+            if (wolf) {
+              for (let i = 0; i < count; i++) {
+                const hp = Math.round(wolf.hp * (tier >= 2 ? 1.0 : 0.75));
+                state.monsters.push({
+                  id: state.nextId++, name: wolf.name, isBoss: false, flying: false,
+                  x: m.x + (Math.random() - 0.5) * 48, y: m.y + (Math.random() - 0.5) * 48,
+                  hp, maxHp: hp, dmg: wolf.dmg, spd: wolf.spd, col: wolf.col, r: wolf.r, drops: wolf.drops, atkCd: 0
+                });
+              }
+              spawnFloatText(m.x, m.y - m.r - 18, '🐺 HOWL!', '#fca5a5');
+            }
+          } else if (m.bossDay === 60) {
+            // Area poison mist
+            const mistR = tier >= 2 ? 120 : 85;
+            state.villagers.forEach(v => {
+              if (!v.dead && !v.sheltered && dist(m.x, m.y, v.x, v.y) <= mistR) {
+                v.poisoned = Math.max(v.poisoned || 0, tier >= 2 ? 7 : 4);
+                v.hp = Math.max(1, v.hp - (tier >= 2 ? 12 : 6));
+              }
+            });
+            spawnFloatText(m.x, m.y - m.r - 18, '☠️ KABUT RACUN!', '#c084fc');
+          } else if (m.bossDay === 100) {
+            // Meteor Titan shockwave
+            state.villagers.forEach(v => {
+              if (!v.dead && !v.sheltered && dist(m.x, m.y, v.x, v.y) <= 135) {
+                v.hp = Math.max(1, v.hp - (tier >= 2 ? 18 : 10));
+              }
+            });
+            spawnFloatText(m.x, m.y - m.r - 20, '☄️ SHOCKWAVE!', '#fb923c');
+          }
+        }
+      }
+
       const inLight = bf && dist(m.x, m.y, bfC.x, bfC.y) < lightR;
-      const spd = m.spd * (inLight ? 0.8 : 1.0);
+      const spd = m.spd * (inLight ? 0.8 : 1.0) * (m.enraged ? 1.25 : 1.0);
 
       // TARGET = HUMANS ONLY!
       // - Sheltered villagers inside Tent/Hut are safe.
@@ -1050,7 +1121,8 @@
       if (blockingWall) {
         if (m.atkCd <= 0) {
           m.atkCd = 1.25;
-          blockingWall.hp -= m.dmg;
+          const wallMult = (m.isBoss && m.bossDay === 40 && (m.bossSkillTier || 0) >= 1) ? 2.0 : 1.0;
+          blockingWall.hp -= m.dmg * wallMult;
           if (blockingWall.hp <= 0) {
             state.buildings = state.buildings.filter(b => b.id !== blockingWall.id);
             showToast('💥 Pagar Pertahanan jebol diterobos monster!');
@@ -1561,7 +1633,7 @@
 
   function updateHUD() {
     if (!state) return;
-    document.getElementById('dayBadge').textContent = `${isNight() ? '🌙' : '☀️'} Hari ${state.day}`;
+    document.getElementById('dayBadge').textContent = `${isNight() ? '🌙' : '☀️'} ${tr('day', 'Hari')} ${state.day}`;
     const hrs = Math.floor((state.timeInDay / D.DAY_SECONDS) * 24 + 6) % 24;
     const mins = Math.floor(((state.timeInDay / D.DAY_SECONDS) * 24 * 60) % 60);
     document.getElementById('clockBadge').textContent = `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
@@ -1844,9 +1916,13 @@
     if (!canAfford(it.cost)) return;
     payCost(it.cost);
     if (!state.craftQueue) state.craftQueue = [];
-    const craftTime = 5 + (it.tier || 1) * 3;
+    const hasCraftSynergy = state.buildings.some(b =>
+      b.built && (b.type === 'workshop' || b.type === 'blacksmith') &&
+      state.buildings.some(w => w.built && w.type === 'warehouse' && dist(b.x, b.y, w.x, w.y) <= 6)
+    );
+    const craftTime = Math.max(2, Math.round((5 + (it.tier || 1) * 3) * (hasCraftSynergy ? 0.8 : 1.0) * 10) / 10);
     state.craftQueue.push({ itemKey: ik, prog: 0, time: craftTime });
-    showToast(`⚒️ Mulai menempa ${it.name} (${craftTime} dtk)...`);
+    showToast(`⚒️ Mulai menempa ${it.name} (${craftTime} dtk${hasCraftSynergy ? ' • Sinergi Gudang +20%' : ''})...`);
     openCraftModal();
   };
 
@@ -2014,10 +2090,10 @@
 
     document.getElementById('diffGrid').innerHTML = Object.values(D.DIFFICULTIES).map(d => `
       <div class="bf-slot" onclick="window._tStartDiff('${d.id}')">
-        <strong>${d.name.toUpperCase()}</strong>
+        <strong>${tr('diff_' + d.id, d.name.toUpperCase())}</strong>
       </div>`).join('');
   }
-  // ===== v1.1: Language (i18n) & Graphics Quality Settings =====
+  // ===== v1.3: Language (i18n) & Graphics Quality Settings =====
   const LANG_KEYS = Object.keys(D.LANGUAGES || { id: { label: 'Indonesia' }, en: { label: 'English' } });
   const QUAL_KEYS = Object.keys(D.QUALITY_PRESETS || { low: { label: 'Rendah' }, medium: { label: 'Sedang' }, high: { label: 'Tinggi' } });
   let curLang = localStorage.getItem('tns_lang') || 'id';
@@ -2036,18 +2112,32 @@
     const optQual = document.getElementById('optQualityBtn');
     const optSnd = document.getElementById('optSoundBtn');
     const langLabel = (D.LANGUAGES && D.LANGUAGES[curLang]?.label) || curLang.toUpperCase();
-    const qualLabel = (D.QUALITY_PRESETS && D.QUALITY_PRESETS[curQuality]?.label) || curQuality;
+    const qKey = curQuality === 'low' ? 'q_low' : (curQuality === 'high' ? 'q_high' : 'q_med');
+    const qualLabel = tr(qKey, (D.QUALITY_PRESETS && D.QUALITY_PRESETS[curQuality]?.label) || curQuality);
     if (optLang) optLang.innerHTML = `<span>${tr('lang', 'BAHASA')} : ${langLabel.toUpperCase()}</span>`;
     if (optQual) optQual.innerHTML = `<span>${tr('quality', 'GRAFIK')} : ${qualLabel.toUpperCase()}</span>`;
-    if (optSnd && window.TNS_AUDIO) optSnd.innerHTML = `<span>SUARA : ${window.TNS_AUDIO.isEnabled() ? 'ON' : 'OFF'}</span>`;
+    if (optSnd && window.TNS_AUDIO) optSnd.innerHTML = `<span>${tr('sound', 'SUARA')} : ${window.TNS_AUDIO.isEnabled() ? 'ON' : 'OFF'}</span>`;
     const playBtn = document.getElementById('tsPlayBtn');
     const optBtn = document.getElementById('tsOptBtn');
     const skipBtn = document.getElementById('storySkipBtn');
     const hintEl = document.getElementById('storyHint');
+    const optTitle = document.getElementById('optPanelTitle');
     if (playBtn) playBtn.textContent = tr('play', 'Mulai');
     if (optBtn) optBtn.textContent = tr('options', 'Opsi');
+    if (optTitle) optTitle.textContent = tr('options', 'Opsi').toUpperCase();
     if (skipBtn) skipBtn.textContent = tr('skip', 'Skip');
     if (hintEl) hintEl.textContent = tr('next', 'Ketuk untuk lanjut');
+    ['tsSlotsBack', 'tsDiffBack', 'tsOptBack'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.textContent = tr('back', 'KEMBALI');
+    });
+    const callArms = document.getElementById('callArmsBtn');
+    if (callArms) callArms.textContent = tr('alert_btn', '⚔️ Siaga');
+    [['btnBag', 'bag'], ['btnBuild', 'build'], ['btnVillagers', 'villagers'], ['btnCraft', 'craft'], ['btnTrade', 'trade']].forEach(([id, key]) => {
+      const lbl = document.querySelector(`#${id} .lbl`);
+      if (lbl) lbl.textContent = tr(key, lbl.textContent);
+    });
+    renderTitleScreen();
   }
   const optLangBtn = document.getElementById('optLangBtn');
   if (optLangBtn) optLangBtn.onclick = () => {

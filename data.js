@@ -323,10 +323,11 @@ window.TNS_DATA = {
   I18N: {
     id: {
       play: 'Mulai', options: 'Opsi', back: 'KEMBALI', slots: 'TEMPAT', mode: 'PILIH MODE',
-      lang: 'BAHASA', quality: 'GRAFIK', skip: 'Skip', next: 'Ketuk untuk lanjut',
+      lang: 'BAHASA', quality: 'GRAFIK', sound: 'SUARA', skip: 'Skip', next: 'Ketuk untuk lanjut',
       bag: 'Tas', build: 'Bangun', villagers: 'Warga', craft: 'Craft', trade: 'Dagang',
       alert_btn: '⚔️ Siaga', day: 'Hari',
       q_low: 'Rendah', q_med: 'Sedang', q_high: 'Tinggi',
+      diff_mudah: 'MUDAH', diff_normal: 'NORMAL', diff_berat: 'BERAT', diff_mimpi_buruk: 'MIMPI BURUK',
       camp_title: 'Kamp Ini Bertahan!',
       camp_sub: 'Perkuat desa dan bertahan dari serangan monster.',
       camp_placeholder: 'Masukkan Nama Kamp',
@@ -334,10 +335,11 @@ window.TNS_DATA = {
     },
     en: {
       play: 'Play', options: 'Options', back: 'BACK', slots: 'SLOTS', mode: 'SELECT MODE',
-      lang: 'LANGUAGE', quality: 'GRAPHICS', skip: 'Skip', next: 'Tap to continue',
+      lang: 'LANGUAGE', quality: 'GRAPHICS', sound: 'SOUND', skip: 'Skip', next: 'Tap to continue',
       bag: 'Bag', build: 'Build', villagers: 'Villagers', craft: 'Craft', trade: 'Trade',
       alert_btn: '⚔️ Alert', day: 'Day',
       q_low: 'Low', q_med: 'Medium', q_high: 'High',
+      diff_mudah: 'EASY', diff_normal: 'NORMAL', diff_berat: 'HARD', diff_mimpi_buruk: 'NIGHTMARE',
       camp_title: 'The Camp Survived!',
       camp_sub: 'Strengthen your village and survive the monster attacks.',
       camp_placeholder: 'Enter Camp Name',
@@ -345,10 +347,11 @@ window.TNS_DATA = {
     },
     es: {
       play: 'Jugar', options: 'Opciones', back: 'VOLVER', slots: 'RANURAS', mode: 'MODO',
-      lang: 'IDIOMA', quality: 'GRÁFICOS', skip: 'Skip', next: 'Toca para continuar',
+      lang: 'IDIOMA', quality: 'GRÁFICOS', sound: 'SONIDO', skip: 'Skip', next: 'Toca para continuar',
       bag: 'Bolsa', build: 'Construir', villagers: 'Aldeanos', craft: 'Forjar', trade: 'Comercio',
       alert_btn: '⚔️ Alerta', day: 'Día',
       q_low: 'Baja', q_med: 'Media', q_high: 'Alta',
+      diff_mudah: 'FÁCIL', diff_normal: 'NORMAL', diff_berat: 'DIFÍCIL', diff_mimpi_buruk: 'PESADILLA',
       camp_title: '¡El campamento sobrevivió!',
       camp_sub: 'Fortalece tu aldea y sobrevive a los monstruos.',
       camp_placeholder: 'Nombre del campamento',
@@ -356,10 +359,11 @@ window.TNS_DATA = {
     },
     pt: {
       play: 'Jogar', options: 'Opções', back: 'VOLTAR', slots: 'SLOTS', mode: 'MODO',
-      lang: 'IDIOMA', quality: 'GRÁFICOS', skip: 'Skip', next: 'Toque para continuar',
+      lang: 'IDIOMA', quality: 'GRÁFICOS', sound: 'SOM', skip: 'Skip', next: 'Toque para continuar',
       bag: 'Bolsa', build: 'Construir', villagers: 'Aldeões', craft: 'Criar', trade: 'Comércio',
       alert_btn: '⚔️ Alerta', day: 'Dia',
       q_low: 'Baixa', q_med: 'Média', q_high: 'Alta',
+      diff_mudah: 'FÁCIL', diff_normal: 'NORMAL', diff_berat: 'DIFÍCIL', diff_mimpi_buruk: 'PESADELO',
       camp_title: 'O acampamento sobreviveu!',
       camp_sub: 'Fortaleça sua vila e sobreviva aos monstros.',
       camp_placeholder: 'Nome do acampamento',
@@ -381,6 +385,20 @@ window.TNS_DATA = {
       { title: 'Curse of the Night', icon: '🌑', img: 'assets/intro_3_night_curse.jpg', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'Strangely, the virus sleeps beneath the sun — yet awakens in fury every night. Humans are immune to direct infection, but vulnerable to savage bites and venom.' },
       { title: 'The Last Escape', icon: '🏃', img: 'assets/intro_4_escape.jpg', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'One by one, villages fell. Through the ruins, four survivors ran toward the dawn in search of a place worth defending.' },
       { title: 'Edge of the Land', icon: '🔥', img: 'assets/intro_5_shore.jpg', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'They reached the edge of the land surrounded by sea, rivers, lakes, forests, and hills — natural barriers against the horde. The first bonfire was lit. Night is coming back. Here, they try to survive.' }
+    ],
+    es: [
+      { title: 'El Cielo Roto', icon: '☄️', img: 'assets/intro_1_meteor.jpg', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'Todo comenzó una noche. Un meteorito cayó del cielo y liberó una extraña niebla viral sobre la tierra.' },
+      { title: 'Un Mundo Mutado', icon: '🌿', img: 'assets/intro_2_mutation.jpg', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'Las plantas crecieron mucho más rápido de lo normal. Algunas se volvieron venenosas y otras en valiosa medicina.' },
+      { title: 'Maldición Nocturna', icon: '🌑', img: 'assets/intro_3_night_curse.jpg', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'El virus duerme bajo el sol, pero despierta furioso cada noche. Los humanos son inmunes a la infección directa, pero vulnerables a las mordeduras y al veneno.' },
+      { title: 'El Último Escape', icon: '🏃', img: 'assets/intro_4_escape.jpg', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'Una tras otra, las aldeas cayeron. Entre las ruinas, cuatro sobrevivientes corrieron hacia el alba buscando un refugio seguro.' },
+      { title: 'El Fin de la Tierra', icon: '🔥', img: 'assets/intro_5_shore.jpg', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'Llegaron a una costa rodeada de mar, ríos, bosques y colinas: barreras naturales contra los monstruos. Encendieron la primera hoguera. Aquí intentan sobrevivir.' }
+    ],
+    pt: [
+      { title: 'O Céu Rachado', icon: '☄️', img: 'assets/intro_1_meteor.jpg', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'Tudo começou em uma noite. Um meteoro caiu do céu, espalhando uma estranha névoa viral pela terra.' },
+      { title: 'Um Mundo Mutado', icon: '🌿', img: 'assets/intro_2_mutation.jpg', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'As plantas cresceram muito rápido. Algumas viraram veneno mortal, enquanto outras se tornaram remédios preciosos.' },
+      { title: 'Maldição da Noite', icon: '🌑', img: 'assets/intro_3_night_curse.jpg', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'O vírus dorme sob o sol, mas desperta furioso toda noite. Humanos são imunes à infecção direta, porém vulneráveis a mordidas e veneno.' },
+      { title: 'A Última Fuga', icon: '🏃', img: 'assets/intro_4_escape.jpg', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'Uma a uma, as vilas caíram. Pelas ruínas, quatro sobreviventes correram rumo ao amanhecer em busca de abrigo.' },
+      { title: 'Beira da Terra', icon: '🔥', img: 'assets/intro_5_shore.jpg', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'Chegaram a uma costa cercada por mar, rios, florestas e montanhas — barreiras naturais contra monstros. A primeira fogueira foi acesa. Aqui eles tentam sobreviver.' }
     ]
   },
 
@@ -394,6 +412,16 @@ window.TNS_DATA = {
       { title: 'Fall of the Titan', icon: '💥', img: 'assets/ending_1_titan_fall.jpg', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'With a roar that shook the earth, the Apex Meteor Titan finally fell. The dark mist slowly faded under the Bonfire light.' },
       { title: 'The True Dawn', icon: '🌅', img: 'assets/ending_2_true_dawn.jpg', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'For the first time in a hundred nights, the sun rose without fear. Four survivors on a quiet shore had built a fortress of life.' },
       { title: 'A New Chapter (End-Game)', icon: '🏰', img: 'assets/ending_3_new_chapter.jpg', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'The world beyond remains vast. Now reshape your camp and prove how long your village can endure.' }
+    ],
+    es: [
+      { title: 'La Caída del Titán', icon: '💥', img: 'assets/ending_1_titan_fall.jpg', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'Con un rugido estremecedor, el Apex Meteor Titan cayó. La niebla oscura se disipó bajo la luz de la hoguera.' },
+      { title: 'El Verdadero Alba', icon: '🌅', img: 'assets/ending_2_true_dawn.jpg', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'Por primera vez en cien noches, el sol salió sin miedo. Cuatro sobrevivientes levantaron una fortaleza de vida.' },
+      { title: 'Nuevo Capítulo (End-Game)', icon: '🏰', img: 'assets/ending_3_new_chapter.jpg', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'El mundo exterior sigue siendo inmenso. Rediseña tu aldea y demuestra cuánto tiempo puede resistir.' }
+    ],
+    pt: [
+      { title: 'A Queda do Titã', icon: '💥', img: 'assets/ending_1_titan_fall.jpg', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'Com um rugido que sacudiu a terra, o Apex Meteor Titan caiu. A névoa escura recuou diante da fogueira.' },
+      { title: 'O Verdadeiro Amanhecer', icon: '🌅', img: 'assets/ending_2_true_dawn.jpg', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'Pela primeira vez em cem noites, o sol nasceu sem medo. Quatro sobreviventes ergueram uma fortaleza de vida.' },
+      { title: 'Novo Capítulo (End-Game)', icon: '🏰', img: 'assets/ending_3_new_chapter.jpg', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'O mundo lá fora ainda é vasto. Remodele sua vila e prove por quanto tempo ela consegue resistir.' }
     ]
   }
 };
