@@ -31,6 +31,7 @@ window.TNS_RENDER = (() => {
   loadAsset('watchtower', 'assets/spr_bld_watchtower.webp');
   loadAsset('warehouse', 'assets/spr_bld_warehouse.webp');
   loadAsset('well', 'assets/spr_bld_well.webp');
+  loadAsset('fishing_dock', 'assets/spr_bld_fishing_dock.webp');
 
   function getSize(type, D) {
     return (D.FOOTPRINTS && D.FOOTPRINTS[type]) || [2, 2];
@@ -158,43 +159,97 @@ window.TNS_RENDER = (() => {
             ctx.beginPath(); ctx.arc(px + 14, py + 11, 1.7, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'water') {
+          const isLake = x < 52 && y >= 30 && y <= 62;
           const leftBank = !isWaterTile(x - 1, y);
           const rightBank = !isWaterTile(x + 1, y);
-          const isEdge = leftBank || rightBank || !isWaterTile(x, y - 1) || !isWaterTile(x, y + 1);
-          // Deeper teal center, brighter turquoise shallows near banks
-          ctx.fillStyle = isEdge ? '#468796' : '#316d7e';
-          ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          // Flowing river current streaks
-          const flowY = ((nowSec * 18 + y * 9 + x * 5) % TILE);
-          ctx.fillStyle = 'rgba(220, 245, 250, 0.24)';
-          ctx.beginPath(); ctx.roundRect(px + 8 + (n - 0.5) * 8, py + flowY * 0.65, 2.4, 9, 2); ctx.fill();
-          // Organic mossy riverbank lip & smooth stones
-          if (leftBank) {
-            ctx.fillStyle = '#526238';
-            ctx.beginPath(); ctx.ellipse(px + 1, py + TILE / 2, 6, TILE * 0.72, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = 'rgba(228, 246, 250, 0.34)';
-            ctx.beginPath(); ctx.arc(px + 6, py + 12 + Math.sin(nowSec * 3 + y) * 1.5, 2.8, 0, Math.PI * 2); ctx.fill();
-            if (n > 0.62) {
-              ctx.fillStyle = '#757c80';
-              ctx.beginPath(); ctx.ellipse(px + 4, py + 10, 4.2, 3, 0.2, 0, Math.PI * 2); ctx.fill();
+          const topBank = !isWaterTile(x, y - 1);
+          const botBank = !isWaterTile(x, y + 1);
+          const isEdge = leftBank || rightBank || topBank || botBank;
+
+          if (isLake) {
+            // Calm, STILL mirror-like lake water (NO flowing current!)
+            ctx.fillStyle = isEdge ? '#448e91' : '#2e7178';
+            ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
+            // Soft calm sky reflection highlight
+            if (!isEdge && n > 0.45) {
+              const breathe = 0.08 + Math.sin(nowSec * 0.9 + x * 0.8 + y * 0.6) * 0.04;
+              ctx.fillStyle = `rgba(218, 244, 246, ${breathe.toFixed(3)})`;
+              ctx.beginPath(); ctx.ellipse(px + TILE * 0.5, py + TILE * 0.48, 12, 4.5, -0.05, 0, Math.PI * 2); ctx.fill();
             }
-          }
-          if (rightBank) {
-            ctx.fillStyle = '#526238';
-            ctx.beginPath(); ctx.ellipse(px + TILE - 1, py + TILE / 2, 6, TILE * 0.72, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = 'rgba(228, 246, 250, 0.34)';
-            ctx.beginPath(); ctx.arc(px + TILE - 6, py + 12 + Math.cos(nowSec * 3 + y) * 1.5, 2.8, 0, Math.PI * 2); ctx.fill();
-            if (n < 0.36) {
-              ctx.fillStyle = '#757c80';
-              ctx.beginPath(); ctx.ellipse(px + TILE - 4, py + 14, 4, 2.8, -0.2, 0, Math.PI * 2); ctx.fill();
+            // Occasional slow stationary concentric ripple ring
+            if (n > 0.84) {
+              const rp = (nowSec * 0.35 + x * 0.41 + y * 0.27) % 1;
+              ctx.strokeStyle = `rgba(220, 246, 248, ${((1 - rp) * 0.24).toFixed(2)})`;
+              ctx.lineWidth = 1;
+              ctx.beginPath(); ctx.ellipse(px + 14, py + 15, 3 + rp * 11, (3 + rp * 11) * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
             }
-          }
-          // Waterfall mist where river drops out of the northern cliff!
-          if (state.map.grid[y - 1]?.[x] === 'cliff' || y === 20 || y === 21) {
-            const mist = 0.35 + Math.sin(nowSec * 6 + x) * 0.14;
-            ctx.fillStyle = `rgba(235, 250, 255, ${mist.toFixed(2)})`;
-            ctx.fillRect(px + 1, py + flowY * 0.5, TILE - 2, 7);
-            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 4, TILE * 0.6, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+            // Floating green notched lily pads near quiet lake shore
+            if (isEdge && n > 0.58) {
+              const lx = px + (leftBank ? 18 : rightBank ? 12 : 16);
+              const ly = py + (topBank ? 18 : botBank ? 12 : 16);
+              const sway = Math.sin(nowSec * 0.8 + x + y) * 0.6;
+              ctx.fillStyle = '#4e7d43';
+              ctx.beginPath();
+              ctx.arc(lx + sway, ly, 4.2, 0.25, Math.PI * 1.9);
+              ctx.lineTo(lx + sway, ly);
+              ctx.closePath(); ctx.fill();
+              if (n > 0.86) {
+                // Tiny pale lotus blossom dot
+                ctx.fillStyle = '#f9a8d4';
+                ctx.beginPath(); ctx.arc(lx + sway + 1, ly - 1, 1.5, 0, Math.PI * 2); ctx.fill();
+              }
+            }
+            // Smooth grassy/mossy lake shoreline lip
+            if (leftBank) {
+              ctx.fillStyle = '#526538';
+              ctx.beginPath(); ctx.ellipse(px + 1, py + TILE / 2, 5, TILE * 0.68, 0, 0, Math.PI * 2); ctx.fill();
+            }
+            if (rightBank) {
+              ctx.fillStyle = '#526538';
+              ctx.beginPath(); ctx.ellipse(px + TILE - 1, py + TILE / 2, 5, TILE * 0.68, 0, 0, Math.PI * 2); ctx.fill();
+            }
+            if (topBank) {
+              ctx.fillStyle = '#5a6e3e';
+              ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 1, TILE * 0.68, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+            }
+            if (botBank) {
+              ctx.fillStyle = '#4c5f34';
+              ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 1, TILE * 0.68, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+            }
+          } else {
+            // Flowing eastern river with current streaks, mossy banks & stones
+            ctx.fillStyle = isEdge ? '#468796' : '#316d7e';
+            ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
+            const flowY = ((nowSec * 18 + y * 9 + x * 5) % TILE);
+            ctx.fillStyle = 'rgba(220, 245, 250, 0.24)';
+            ctx.beginPath(); ctx.roundRect(px + 8 + (n - 0.5) * 8, py + flowY * 0.65, 2.4, 9, 2); ctx.fill();
+            if (leftBank) {
+              ctx.fillStyle = '#526238';
+              ctx.beginPath(); ctx.ellipse(px + 1, py + TILE / 2, 6, TILE * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = 'rgba(228, 246, 250, 0.34)';
+              ctx.beginPath(); ctx.arc(px + 6, py + 12 + Math.sin(nowSec * 3 + y) * 1.5, 2.8, 0, Math.PI * 2); ctx.fill();
+              if (n > 0.62) {
+                ctx.fillStyle = '#757c80';
+                ctx.beginPath(); ctx.ellipse(px + 4, py + 10, 4.2, 3, 0.2, 0, Math.PI * 2); ctx.fill();
+              }
+            }
+            if (rightBank) {
+              ctx.fillStyle = '#526238';
+              ctx.beginPath(); ctx.ellipse(px + TILE - 1, py + TILE / 2, 6, TILE * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = 'rgba(228, 246, 250, 0.34)';
+              ctx.beginPath(); ctx.arc(px + TILE - 6, py + 12 + Math.cos(nowSec * 3 + y) * 1.5, 2.8, 0, Math.PI * 2); ctx.fill();
+              if (n < 0.36) {
+                ctx.fillStyle = '#757c80';
+                ctx.beginPath(); ctx.ellipse(px + TILE - 4, py + 14, 4, 2.8, -0.2, 0, Math.PI * 2); ctx.fill();
+              }
+            }
+            // Waterfall mist where river drops out of the northern cliff!
+            if (state.map.grid[y - 1]?.[x] === 'cliff' || y === 20 || y === 21) {
+              const mist = 0.35 + Math.sin(nowSec * 6 + x) * 0.14;
+              ctx.fillStyle = `rgba(235, 250, 255, ${mist.toFixed(2)})`;
+              ctx.fillRect(px + 1, py + flowY * 0.5, TILE - 2, 7);
+              ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 4, TILE * 0.6, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+            }
           }
         } else if (t === 'cliff') {
           // Layered stratified cliff face with moss overhang & base shadow
@@ -627,6 +682,18 @@ window.TNS_RENDER = (() => {
             ctx.fill();
           }
 
+          if (m.isBoss) {
+            // Dramatic pulsing boss warning aura ring
+            const ar = m.r * (1.85 + Math.sin(nowSec * 4.5) * 0.16);
+            ctx.strokeStyle = m.enraged ? 'rgba(239, 68, 68, 0.72)' : 'rgba(250, 204, 21, 0.58)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath(); ctx.ellipse(m.x, sy + 5, ar, ar * 0.58, 0, 0, Math.PI * 2); ctx.stroke();
+          } else if (m.poison) {
+            // Subtle toxic purple aura beneath poisoned monsters
+            ctx.fillStyle = `rgba(168, 85, 247, ${(0.18 + Math.sin(nowSec * 4 + m.id) * 0.06).toFixed(2)})`;
+            ctx.beginPath(); ctx.ellipse(m.x, sy + 4, m.r * 1.4, m.r * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+          }
+
           ctx.fillStyle = bodyCol;
           ctx.beginPath(); ctx.arc(m.x, sy + pulse - m.r * 0.15, m.r, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = m.enraged ? '#ef4444' : (m.isBoss ? '#fde047' : '#d8b4fe');
@@ -699,22 +766,47 @@ window.TNS_RENDER = (() => {
       if (showLights) {
         state.buildings.forEach(b => {
           if (!b.built) return;
-          if (b.type === 'bonfire' || b.type === 'watchtower' || b.type === 'decor_lantern' || b.type === 'tent') {
+          if (b.type === 'bonfire' || b.type === 'watchtower' || b.type === 'decor_lantern' || b.type === 'tent' || b.type === 'cookhouse' || b.type === 'hut') {
             const [bw, bh] = getSize(b.type, D);
             const sx = ((b.x + bw / 2) * TILE - cam.x) * zX + W / 2;
             const sy = ((b.y + bh / 2) * TILE - cam.y) * zY + H / 2;
             const flicker = Math.sin(nowSec * 9 + b.id) * 6;
-            const baseR = b.type === 'bonfire' ? (150 + b.lv * 26) : (b.type === 'tent' ? 80 : 105);
+            const baseR = b.type === 'bonfire' ? (155 + b.lv * 26) : (b.type === 'watchtower' || b.type === 'decor_lantern' ? 105 : 76);
             const rad = Math.max(10, (baseR + flicker) * zX);
             if (sx + rad < 0 || sx - rad > W || sy + rad < 0 || sy - rad > H) return;
             const g = ctx.createRadialGradient(sx, sy, 4, sx, sy, rad);
-            g.addColorStop(0, 'rgba(251, 146, 60, 0.54)');
-            g.addColorStop(0.6, 'rgba(234, 88, 12, 0.17)');
+            g.addColorStop(0, b.type === 'bonfire' ? 'rgba(251, 146, 60, 0.54)' : 'rgba(251, 191, 90, 0.34)');
+            g.addColorStop(0.6, 'rgba(234, 88, 12, 0.14)');
             g.addColorStop(1, 'rgba(234, 88, 12, 0)');
             ctx.fillStyle = g;
             ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
           }
         });
+      }
+      // Gentle drifting golden fireflies at night
+      if (nightAlpha > 0.28 && qParticles >= 0.4) {
+        const ffCount = qParticles >= 0.9 ? 16 : 8;
+        for (let i = 0; i < ffCount; i++) {
+          const fx = ((i * 197 + Math.sin(nowSec * 0.45 + i * 2.1) * 48) % W + W) % W;
+          const fy = ((i * 131 + Math.cos(nowSec * 0.6 + i * 1.7) * 34) % H + H) % H;
+          const pulse = Math.max(0, Math.sin(nowSec * 2.4 + i * 1.9));
+          if (pulse > 0.2) {
+            ctx.fillStyle = `rgba(253, 240, 138, ${(pulse * 0.55).toFixed(2)})`;
+            ctx.beginPath(); ctx.arc(fx, fy, 1.8, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+    // Subtle soft drifting morning mist during dawn
+    if (tFrac < 0.09 && qParticles >= 0.4) {
+      const mAlpha = (1 - tFrac / 0.09) * 0.11;
+      ctx.save();
+      ctx.fillStyle = `rgba(235, 245, 242, ${mAlpha.toFixed(3)})`;
+      for (let i = 0; i < 3; i++) {
+        const mx = ((nowSec * (10 + i * 4) + i * 420) % (W + 460)) - 230;
+        const my = H * (0.26 + i * 0.24);
+        ctx.beginPath(); ctx.ellipse(mx, my, 240, 46, 0, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -840,14 +932,22 @@ window.TNS_RENDER = (() => {
         cookhouse:  { wMul: 1.22, yOff: 0.42 },
         hut:        { wMul: 1.18, yOff: 0.40 },
         watchtower: { wMul: 0.92, yOff: 0.44 },
-        warehouse:  { wMul: 1.24, yOff: 0.42 },
-        well:       { wMul: 1.00, yOff: 0.42 }
+        warehouse:    { wMul: 1.24, yOff: 0.42 },
+        well:         { wMul: 1.00, yOff: 0.42 },
+        fishing_dock: { wMul: 1.48, yOff: 0.44 }
       }[b.type] || { wMul: 1.15, yOff: 0.38 };
       const lvScale = (b.type === 'hut' || b.type === 'tent' || b.type === 'warehouse') && b.lv >= 2 ? 1.06 : 1.0;
       const dw = bw * cfg.wMul * lvScale;
       const dh = dw * (bSpr.height / Math.max(1, bSpr.width));
       const drawX = cx - dw / 2;
       const drawY = cy + hVisual * cfg.yOff - dh;
+      if (b.type === 'fishing_dock') {
+        // Gentle water ripple around the moored rowboat
+        const rp = (nowSec * 0.55 + b.id) % 1;
+        ctx.strokeStyle = `rgba(220, 246, 250, ${((1 - rp) * 0.30).toFixed(2)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(drawX + dw * 0.62, drawY + dh * 0.72, 16 + rp * 14, 7 + rp * 6, -0.25, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.drawImage(bSpr, drawX, drawY, dw, dh);
 
       // Live animated overlays matched to exact painted sprite anatomy
