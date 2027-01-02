@@ -701,6 +701,26 @@
         return;
       }
 
+      // Guards help collect reachable carcasses/loot when idle & no monsters & NO Rally Flag set!
+      if (isGuard && !isTowerGuard && state.monsters.length === 0 && !state.rallyPoint) {
+        const lootList = (state.carcasses || []).filter(c => {
+          const cx = Math.floor(c.x / TILE), cy = Math.floor(c.y / TILE);
+          const z = state.map.zoneGrid[cy]?.[cx];
+          return !z || state.unlockedZones[z];
+        });
+        if (lootList.length > 0) {
+          v.state = 'work';
+          const c = nearestEntity(v, lootList);
+          if (dist(v.x, v.y, c.x, c.y) > 22) moveToward(v, c.x, c.y, dt);
+          else {
+            Object.entries(c.drops || {}).forEach(([k, val]) => addResource(k, val));
+            state.carcasses = state.carcasses.filter(x => x.id !== c.id);
+            gainXp(v, 8);
+          }
+          return;
+        }
+      }
+
       // Combat at Night (Tower Guard stays on tower; Ground Guard fights on foot near Bonfire!)
       if (night && state.monsters.length > 0 && mustDefend) {
         v.state = 'fight';
@@ -886,11 +906,16 @@
         return;
       }
 
-      // Hunter AI: Harvest Carcasses FIRST, then hunt daytime animals!
+      // Hunter AI: Harvest ALL reachable Carcasses FIRST, then hunt daytime animals!
       if (jobB && jobB.type === 'hunter') {
         v.state = 'work';
-        if (state.carcasses.length > 0) {
-          const c = nearestEntity(v, state.carcasses);
+        const reachableC = (state.carcasses || []).filter(c => {
+          const cx = Math.floor(c.x / TILE), cy = Math.floor(c.y / TILE);
+          const z = state.map.zoneGrid[cy]?.[cx];
+          return !z || state.unlockedZones[z];
+        });
+        if (reachableC.length > 0) {
+          const c = nearestEntity(v, reachableC);
           if (dist(v.x, v.y, c.x, c.y) > 22) moveToward(v, c.x, c.y, dt);
           else {
             Object.entries(c.drops || {}).forEach(([k, val]) => addResource(k, val));
@@ -1866,18 +1891,22 @@
       const maxW = b.type === 'bonfire' ? (1 + b.lv) : (def.workers + Math.floor((b.lv - 1) / 2));
       const roleTitle = b.type === 'bonfire' ? 'Penjaga Jalan Kaki' : 'Pekerja';
       const assigned = state.villagers.filter(v => !v.dead && v.jobBuildingId === b.id);
-      const avail = state.villagers.filter(v => !v.dead && v.jobBuildingId !== b.id);
+      const avail = state.villagers.filter(v => !v.dead && !v.jobBuildingId);
       html += `<div class="card"><strong>${roleTitle} (${assigned.length}/${maxW})</strong>`;
       assigned.forEach(v => {
         html += `<div class="row" style="margin-top:5px;"><span>${v.gender==='M'?'👨':'👩'} ${v.name} (Lv ${v.lv})</span>
           <button class="btn btn-sec" onclick="window._job(${v.id},null,${b.id})">Lepas</button></div>`;
       });
-      if (assigned.length < maxW && avail.length > 0) {
-        html += `<div class="small" style="margin-top:7px;">Tugaskan Warga:</div>`;
-        avail.forEach(v => {
-          html += `<div class="row" style="margin-top:4px;"><span class="small">${v.gender==='M'?'👨':'👩'} ${v.name} (STR:${v.str} AGI:${v.agi} INT:${v.int})</span>
-            <button class="btn btn-success" onclick="window._job(${v.id},${b.id},${b.id})">Tugaskan</button></div>`;
-        });
+      if (assigned.length < maxW) {
+        if (avail.length > 0) {
+          html += `<div class="small" style="margin-top:7px;">Tugaskan Warga (Belum Ada Job):</div>`;
+          avail.forEach(v => {
+            html += `<div class="row" style="margin-top:4px;"><span class="small">${v.gender==='M'?'👨':'👩'} ${v.name} (STR:${v.str} AGI:${v.agi} INT:${v.int})</span>
+              <button class="btn btn-success" onclick="window._job(${v.id},${b.id},${b.id})">Tugaskan</button></div>`;
+          });
+        } else {
+          html += `<div class="small" style="margin-top:7px;opacity:0.7;">Semua warga sudah memiliki pekerjaan.</div>`;
+        }
       }
       html += `</div>`;
     }
@@ -1886,18 +1915,22 @@
     if ((b.type === 'tent' || b.type === 'hut') && b.built) {
       const maxRes = b.type === 'tent' ? 4 : (b.lv * 2);
       const residents = state.villagers.filter(v => !v.dead && v.homeBuildingId === b.id);
-      const others = state.villagers.filter(v => !v.dead && v.homeBuildingId !== b.id);
+      const others = state.villagers.filter(v => !v.dead && !v.homeBuildingId);
       html += `<div class="card"><strong>🏠 Penghuni (${residents.length}/${maxRes})</strong>`;
       residents.forEach(v => {
         html += `<div class="row" style="margin-top:5px;"><span>${v.gender==='M'?'👨':'👩'} ${v.name}</span>
           <button class="btn btn-sec" onclick="window._home(${v.id},null,${b.id})">Keluarkan</button></div>`;
       });
-      if (residents.length < maxRes && others.length > 0) {
-        html += `<div class="small" style="margin-top:7px;">Pilih Penghuni:</div>`;
-        others.forEach(v => {
-          html += `<div class="row" style="margin-top:4px;"><span class="small">${v.gender==='M'?'👨':'👩'} ${v.name}</span>
-            <button class="btn btn-success" onclick="window._home(${v.id},${b.id},${b.id})">Tinggal di Sini</button></div>`;
-        });
+      if (residents.length < maxRes) {
+        if (others.length > 0) {
+          html += `<div class="small" style="margin-top:7px;">Pilih Penghuni (Belum Punya Rumah):</div>`;
+          others.forEach(v => {
+            html += `<div class="row" style="margin-top:4px;"><span class="small">${v.gender==='M'?'👨':'👩'} ${v.name}</span>
+              <button class="btn btn-success" onclick="window._home(${v.id},${b.id},${b.id})">Tinggal di Sini</button></div>`;
+          });
+        } else {
+          html += `<div class="small" style="margin-top:7px;opacity:0.7;">Semua warga sudah memiliki rumah.</div>`;
+        }
       }
       html += `</div>`;
     }

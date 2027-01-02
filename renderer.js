@@ -20,6 +20,8 @@ window.TNS_RENDER = (() => {
   loadAsset('tree2', 'assets/spr_tree_birch.webp');
   loadAsset('rock', 'assets/spr_rock_moss.webp');
   loadAsset('mountain', 'assets/spr_mountain_ridge.webp');
+  loadAsset('northBackdrop', 'assets/spr_north_backdrop.webp');
+  loadAsset('cliffTile', 'assets/spr_cliff_tile.webp');
   loadAsset('bonfire', 'assets/spr_bld_bonfire.webp');
   loadAsset('tent', 'assets/spr_bld_tent.webp');
   loadAsset('woodcutter', 'assets/spr_bld_woodcutter.webp');
@@ -254,13 +256,25 @@ window.TNS_RENDER = (() => {
           ctx.fillStyle = '#d98a36';
           ctx.fillRect(px + 11, py + 11, 4, 3.5);
         }
+      }
+    }
 
-        if (locked) {
-          ctx.fillStyle = 'rgba(14, 20, 30, 0.46)';
-          ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
+    // Seamless locked-zone overlay (row-merged spans, zero grid seams!)
+    ctx.fillStyle = 'rgba(14, 20, 30, 0.34)';
+    ctx.beginPath();
+    for (let y = minY; y <= maxY; y++) {
+      let runX = -1;
+      for (let x = minX; x <= maxX + 1; x++) {
+        const z = x <= maxX ? state.map.zoneGrid[y][x] : null;
+        const isLock = z && !state.unlockedZones[z];
+        if (isLock && runX < 0) runX = x;
+        else if (!isLock && runX >= 0) {
+          ctx.rect(runX * TILE, y * TILE, (x - runX) * TILE, TILE + 0.02);
+          runX = -1;
         }
       }
     }
+    ctx.fill();
 
     // Roads (flat on ground plane)
     state.buildings.filter(b => b.type === 'road').forEach(b => {
@@ -336,101 +350,76 @@ window.TNS_RENDER = (() => {
     const vBottom = cam.y + H / (2 * zY) + pad;
     const inView = (x, y) => x >= vLeft && x <= vRight && y >= vTop && y <= vBottom;
 
-    // Northern cohesive connected mountain range (slightly tilted for 2.5D depth!)
-    const mSpr = ASSETS.mountain;
+    // Northern elevated 55° bird's-eye diorama edge (forest canopies & stepped mossy rock ledges, NO flat side-view peaks!)
+    const nbSpr = ASSETS.northBackdrop;
     if (vTop < TILE * 11) {
-      const rangeDefs = [
-        { cx: 9,   w: 29, h: 9.0,  flip: false, dy: 7.4 },
-        { cx: 29,  w: 33, h: 10.2, flip: true,  dy: 7.1 },
-        { cx: 51,  w: 35, h: 11.0, flip: false, dy: 7.3 },
-        { cx: 72,  w: 31, h: 9.8,  flip: true,  dy: 7.1 },
-        { cx: 92,  w: 33, h: 10.5, flip: false, dy: 7.4 },
-        { cx: 109, w: 26, h: 8.8,  flip: true,  dy: 7.2 }
-      ];
-      rangeDefs.forEach((m, idx) => {
-        const mx = m.cx * TILE;
-        const mw = m.w * TILE;
-        if (mx + mw * 0.6 < vLeft || mx - mw * 0.6 > vRight) return;
-        const footY = m.dy * TILE * Y_SCALE;
-        if (mSpr) {
-          // Slightly compressed vertically so mountain sits naturally in 2.5D perspective
-          const mh = mw * (mSpr.height / Math.max(1, mSpr.width)) * 0.78;
-          ctx.save();
-          ctx.translate(mx, footY);
-          if (m.flip) ctx.scale(-1, 1);
-          const bg = ctx.createRadialGradient(0, -6, mw * 0.08, 0, 0, mw * 0.50);
-          bg.addColorStop(0, 'rgba(38, 48, 34, 0.36)');
-          bg.addColorStop(1, 'rgba(38, 48, 34, 0)');
-          ctx.fillStyle = bg;
-          ctx.beginPath(); ctx.ellipse(0, 2, mw * 0.50, 32, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.drawImage(mSpr, -mw / 2, -mh + 22, mw, mh);
-          ctx.restore();
-        } else {
-          ctx.save();
-          ctx.fillStyle = idx % 2 === 0 ? '#505b63' : '#5a656e';
-          ctx.beginPath();
-          ctx.moveTo(mx - mw * 0.52, footY);
-          ctx.quadraticCurveTo(mx - mw * 0.22, footY - m.h * TILE * 0.65, mx, footY - m.h * TILE * 0.75);
-          ctx.quadraticCurveTo(mx + mw * 0.24, footY - m.h * TILE * 0.62, mx + mw * 0.52, footY);
-          ctx.closePath(); ctx.fill();
-          ctx.restore();
-        }
-      });
+      const stripBotY = 7.95 * TILE * Y_SCALE;
+      const tileW = 24 * TILE; // ~768px per segment
+      if (nbSpr) {
+        const tileH = tileW * (nbSpr.height / Math.max(1, nbSpr.width));
+        // Soft deep forest mist band filling above the top of the backdrop so no blank gap appears when zooming far out
+        ctx.fillStyle = '#26342a';
+        ctx.fillRect(Math.max(-TILE * 10, vLeft - TILE * 4), stripBotY - tileH - TILE * 8, (vRight - vLeft) + TILE * 14, TILE * 8.4);
 
-      // Straight distant foothill pine treeline between mountain base & buildable north_cliff!
-      // Smaller pine trees, wide straight band, shallow depth for natural distance!
-      const bandTopY = 6.95 * TILE * Y_SCALE;
-      const bandGrad = ctx.createLinearGradient(0, bandTopY - 10, 0, bandTopY + 34);
-      bandGrad.addColorStop(0, 'rgba(42, 56, 32, 0.68)');
-      bandGrad.addColorStop(0.55, 'rgba(54, 70, 36, 0.42)');
-      bandGrad.addColorStop(1, 'rgba(72, 88, 46, 0)');
-      ctx.fillStyle = bandGrad;
-      ctx.fillRect(Math.max(0, vLeft), bandTopY - 10, Math.min(D.MAP_W * TILE, vRight) - Math.max(0, vLeft), 44);
-
-      const pineSpr = ASSETS.tree0;
-      const startTx = Math.max(0, Math.floor(vLeft / TILE));
-      const endTx = Math.min(D.MAP_W - 1, Math.ceil(vRight / TILE));
-      for (let row = 0; row < 2; row++) {
-        for (let tx = startTx; tx <= endTx; tx++) {
-          const n = hash(tx * 1.7 + row * 11.3, 91 + row * 17);
-          const wx = (tx + (row === 1 ? 0.55 : 0.15) + (n - 0.5) * 0.32) * TILE;
-          const wy = (6.85 + row * 0.62 + (n - 0.5) * 0.14) * TILE * Y_SCALE;
-          const sc = (row === 0 ? 0.46 : 0.56) + n * 0.16;
-          if (pineSpr) {
-            const th = 56 * sc;
-            const tw = th * (pineSpr.width / Math.max(1, pineSpr.height));
-            ctx.save();
-            ctx.globalAlpha = row === 0 ? 0.86 : 0.94;
-            ctx.drawImage(pineSpr, wx - tw / 2, wy - th + 6, tw, th);
-            ctx.restore();
+        const startIdx = Math.max(-1, Math.floor((vLeft - tileW) / tileW));
+        const endIdx = Math.min(Math.ceil((D.MAP_W * TILE) / tileW) + 1, Math.ceil((vRight + tileW) / tileW));
+        for (let i = startIdx; i <= endIdx; i++) {
+          const sx = i * tileW;
+          ctx.save();
+          // Alternate gentle horizontal flip for organic continuous variety without visible repetition
+          if (Math.abs(i) % 2 === 1) {
+            ctx.translate(sx + tileW, stripBotY - tileH + 14);
+            ctx.scale(-1, 1);
+            ctx.drawImage(nbSpr, 0, 0, tileW + 2, tileH);
           } else {
-            ctx.fillStyle = row === 0 ? '#2f452d' : '#3a5434';
-            ctx.beginPath();
-            ctx.moveTo(wx, wy - 30 * sc);
-            ctx.lineTo(wx - 11 * sc, wy);
-            ctx.lineTo(wx + 11 * sc, wy);
-            ctx.closePath(); ctx.fill();
+            ctx.drawImage(nbSpr, sx, stripBotY - tileH + 14, tileW + 2, tileH);
           }
+          ctx.restore();
         }
+      } else {
+        // Soft fallback forest strip before sprite finishes loading
+        ctx.fillStyle = '#2f402d';
+        ctx.fillRect(Math.max(0, vLeft), stripBotY - 120, Math.min(D.MAP_W * TILE, vRight) - Math.max(0, vLeft), 120);
       }
     }
 
-    // Tall upright 2.5D cliff escarpment (rises ABOVE forest trees so it reads as high ground, NOT a ditch!)
+    // Tall elevated 50° 3/4 hand-painted cliff escarpment (clearly towers above the forest trees!)
     if (vTop < TILE * 23 && vBottom > TILE * 15) {
-      const cliffTopY = 17.0 * TILE * Y_SCALE;   // High sunlit plateau rim
-      const cliffBotY = 21.3 * TILE * Y_SCALE;   // Ground line meeting forest canopy behind trees
-      const cliffH = cliffBotY - cliffTopY;      // ~99px visual height (towering above forest!)
+      const cliffTopY = 16.5 * TILE * Y_SCALE;
+      const cliffBotY = 21.4 * TILE * Y_SCALE;
+      const cliffH = cliffBotY - cliffTopY; // ~113px visual height
       const startTx = Math.max(0, Math.floor(vLeft / TILE) - 1);
       const endTx = Math.min(D.MAP_W - 1, Math.ceil(vRight / TILE) + 1);
       const cliffBridges = state.buildings.filter(b => b.type === 'bridge_cliff' && b.built);
 
-      // Soft ground shadow beneath cliff base
-      const shG = ctx.createLinearGradient(0, cliffBotY - 12, 0, cliffBotY + 14);
-      shG.addColorStop(0, 'rgba(18, 22, 18, 0.58)');
-      shG.addColorStop(1, 'rgba(18, 22, 18, 0)');
-      ctx.fillStyle = shG;
-      ctx.fillRect(startTx * TILE, cliffBotY - 12, (endTx - startTx + 1) * TILE, 26);
+      const cSpr = ASSETS.cliffTile;
+      if (cSpr) {
+        const segW = Math.round(cliffH * (cSpr.width / Math.max(1, cSpr.height)));
+        const startS = Math.max(0, Math.floor((vLeft - segW) / segW));
+        const endS = Math.min(Math.ceil((D.MAP_W * TILE) / segW), Math.ceil((vRight + segW) / segW));
+        for (let s = startS; s <= endS; s++) {
+          const sx = s * segW;
+          ctx.save();
+          if (s % 2 === 1) {
+            ctx.translate(sx + segW, cliffTopY - 8);
+            ctx.scale(-1, 1);
+            ctx.drawImage(cSpr, 0, 0, segW + 2, cliffH + 14);
+          } else {
+            ctx.drawImage(cSpr, sx, cliffTopY - 8, segW + 2, cliffH + 14);
+          }
+          ctx.restore();
+        }
+      } else {
+        // Fallback stratified cliff before sprite finishes loading
+        const faceG = ctx.createLinearGradient(0, cliffTopY, 0, cliffBotY);
+        faceG.addColorStop(0, '#72797c');
+        faceG.addColorStop(0.5, '#4f565b');
+        faceG.addColorStop(1, '#31373b');
+        ctx.fillStyle = faceG;
+        ctx.fillRect(startTx * TILE, cliffTopY, (endTx - startTx + 1) * TILE, cliffH);
+      }
 
+      // Overlay live waterfall plunge cascade & carved wooden/stone rampway bridges
       for (let tx = startTx; tx <= endTx; tx++) {
         const px = tx * TILE;
         const n = hash(tx, 19);
@@ -441,72 +430,30 @@ window.TNS_RENDER = (() => {
         });
 
         if (isRiver) {
-          // Dramatic tall waterfall plunging from top cliff rim down into river!
-          const wfG = ctx.createLinearGradient(px, cliffTopY, px, cliffBotY + 8);
-          wfG.addColorStop(0, '#72c5d8');
+          const wfG = ctx.createLinearGradient(px, cliffTopY + 12, px, cliffBotY + 8);
+          wfG.addColorStop(0, '#7ed0e2');
           wfG.addColorStop(0.55, '#4c9fb3');
           wfG.addColorStop(1, '#316d7e');
           ctx.fillStyle = wfG;
-          ctx.fillRect(px, cliffTopY, TILE + 0.8, cliffH + 8);
-          // Animated falling white water streaks
+          ctx.fillRect(px, cliffTopY + 10, TILE + 0.8, cliffH - 2);
           for (let s = 0; s < 3; s++) {
-            const fy = ((nowSec * 92 + s * 34 + tx * 11) % (cliffH + 4));
-            ctx.fillStyle = 'rgba(235, 250, 255, 0.58)';
-            ctx.fillRect(px + 4 + s * 9 + (n - 0.5) * 3, cliffTopY + fy, 3.2, 18);
+            const fy = ((nowSec * 92 + s * 34 + tx * 11) % (cliffH - 8));
+            ctx.fillStyle = 'rgba(235, 250, 255, 0.62)';
+            ctx.fillRect(px + 4 + s * 9 + (n - 0.5) * 3, cliffTopY + 10 + fy, 3.2, 18);
           }
-          // Billowing mist at waterfall plunge pool
-          const mist = 0.42 + Math.sin(nowSec * 5 + tx) * 0.14;
+          const mist = 0.44 + Math.sin(nowSec * 5 + tx) * 0.14;
           ctx.fillStyle = `rgba(235, 250, 255, ${mist.toFixed(2)})`;
-          ctx.beginPath(); ctx.ellipse(px + TILE / 2, cliffBotY + 2, TILE * 0.78, 12, 0, 0, Math.PI * 2); ctx.fill();
-          continue;
-        }
-
-        // Tall stratified rock escarpment face
-        const faceG = ctx.createLinearGradient(0, cliffTopY, 0, cliffBotY);
-        faceG.addColorStop(0, n > 0.5 ? '#757b7e' : '#696f73');
-        faceG.addColorStop(0.32, '#555b60');
-        faceG.addColorStop(0.72, '#42484d');
-        faceG.addColorStop(1, '#2f3539');
-        ctx.fillStyle = faceG;
-        ctx.fillRect(px, cliffTopY, TILE + 0.8, cliffH);
-
-        // Chiseled vertical rock facet & highlight
-        if (n > 0.3) {
-          ctx.fillStyle = 'rgba(138, 146, 150, 0.28)';
-          ctx.beginPath();
-          ctx.moveTo(px + n * 8, cliffTopY + 8);
-          ctx.lineTo(px + TILE * 0.65, cliffTopY + 12);
-          ctx.lineTo(px + TILE * 0.52, cliffBotY - 10);
-          ctx.lineTo(px + n * 4, cliffBotY - 6);
-          ctx.closePath(); ctx.fill();
-        }
-        // Horizontal strata ledge lines
-        ctx.fillStyle = 'rgba(22, 26, 30, 0.35)';
-        ctx.fillRect(px, cliffTopY + cliffH * 0.30, TILE + 0.8, 3);
-        ctx.fillRect(px, cliffTopY + cliffH * 0.62, TILE + 0.8, 3.5);
-        // Deep vertical rock fissure
-        if (n > 0.42) {
-          ctx.fillStyle = 'rgba(20, 24, 28, 0.52)';
-          ctx.fillRect(px + 5 + n * 16, cliffTopY + 10, 2.5, cliffH - 18);
-        }
-        // Hanging moss & sunlit grassy upper plateau lip!
-        ctx.fillStyle = '#8b9396';
-        ctx.fillRect(px, cliffTopY - 2, TILE + 0.8, 7);
-        ctx.fillStyle = '#60743f';
-        ctx.beginPath(); ctx.ellipse(px + TILE / 2, cliffTopY - 2, TILE * 0.72, 6, 0, 0, Math.PI * 2); ctx.fill();
-        if (n > 0.45) {
-          // Cascading vine/moss tuft over rim
-          ctx.fillStyle = 'rgba(78, 102, 48, 0.82)';
-          ctx.beginPath(); ctx.ellipse(px + 10 + n * 10, cliffTopY + 10, 5.5, 11 + n * 6, 0, 0, Math.PI * 2); ctx.fill();
-        }
-        if (onBridge) {
-          // Carved wooden/stone rampway ascending the tall cliff
-          ctx.fillStyle = '#9c7344';
-          ctx.fillRect(px + 3, cliffTopY, TILE - 6, cliffH + 2);
-          ctx.strokeStyle = '#4a321a'; ctx.lineWidth = 1.6;
-          for (let ry = cliffTopY + 8; ry < cliffBotY; ry += 10) {
-            ctx.beginPath(); ctx.moveTo(px + 4, ry); ctx.lineTo(px + TILE - 4, ry); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(px + TILE / 2, cliffBotY + 4, TILE * 0.85, 13, 0, 0, Math.PI * 2); ctx.fill();
+        } else if (onBridge) {
+          ctx.fillStyle = '#8b633c';
+          ctx.fillRect(px + 2, cliffTopY + 8, TILE - 4, cliffH - 4);
+          ctx.strokeStyle = '#472f18'; ctx.lineWidth = 1.6;
+          for (let ry = cliffTopY + 14; ry < cliffBotY; ry += 9) {
+            ctx.beginPath(); ctx.moveTo(px + 3, ry); ctx.lineTo(px + TILE - 3, ry); ctx.stroke();
           }
+          ctx.fillStyle = '#5c3c20';
+          ctx.fillRect(px + 1, cliffTopY + 6, 3, cliffH);
+          ctx.fillRect(px + TILE - 4, cliffTopY + 6, 3, cliffH);
         }
       }
     }
