@@ -163,6 +163,7 @@
 
     saveToSlot(slotNum, true);
     startPlayUI();
+    updateQuestBox();
     showToast('Hari 1 dimulai! Klik 🏗️ Bangun lalu taruh Blueprint Api Ungun — warga akan otomatis mencari kayu & membangunnya!');
   }
 
@@ -672,8 +673,12 @@
 
       // Idle villagers: Gather/Haul materials to Blueprint, then Build!
       if (!jobB && unbuilt.length > 0) {
-        const tb = nearestBuilding(v, unbuilt);
-        const bx = (tb.x + 0.5) * TILE, by = (tb.y + 0.5) * TILE;
+        const prioUnbuilt = unbuilt.filter(b => b.priorityBuild);
+        const tb = nearestBuilding(v, prioUnbuilt.length ? prioUnbuilt : unbuilt);
+        const tc = bCenter(tb);
+        const [tbw, tbh] = getSize(tb.type);
+        const buildReach = Math.max(32, Math.max(tbw, tbh) * TILE * 0.65);
+        const bx = tc.x, by = tc.y;
         const needed = tb.needed || {};
         const delivered = tb.delivered || (tb.delivered = {});
         const missingKey = Object.keys(needed).find(k => (delivered[k] || 0) < needed[k]);
@@ -681,8 +686,8 @@
         // If carrying a resource -> deliver it to the Blueprint!
         if (v.carrying) {
           v.state = 'haul';
-          if (dist(v.x, v.y, bx, by) > 26) {
-            moveToward(v, bx, by, dt);
+          if (dist(v.x, v.y, bx, by) > buildReach) {
+            moveToward(v, bx, by, dt, { goalBldId: tb.id });
           } else {
             const k = v.carrying.key;
             if (needed[k] && (delivered[k] || 0) < needed[k]) {
@@ -701,11 +706,13 @@
           v.state = 'haul';
           // 1. Take from Village Storage if available
           if ((state.inv[missingKey] || 0) >= 1) {
-            const store = nearestBuilding(v, state.buildings.filter(b => b.built && (b.type === 'warehouse' || b.type === 'tent' || b.type === 'bonfire')));
-            const sx = store ? (store.x + 0.5) * TILE : bx;
-            const sy = store ? (store.y + 0.5) * TILE : by;
-            if (store && dist(v.x, v.y, sx, sy) > 26) {
-              moveToward(v, sx, sy, dt);
+            const stores = state.buildings.filter(b => b.built && (b.type === 'warehouse' || b.type === 'tent' || b.type === 'bonfire'));
+            const store = nearestBuilding(v, stores);
+            const sc = store ? bCenter(store) : { x: bx, y: by };
+            const [sw, sh] = store ? getSize(store.type) : [1, 1];
+            const storeReach = Math.max(32, Math.max(sw, sh) * TILE * 0.72);
+            if (store && dist(v.x, v.y, sc.x, sc.y) > storeReach) {
+              moveToward(v, sc.x, sc.y, dt, { goalBldId: store.id });
             } else {
               const take = Math.min(2, Math.floor(state.inv[missingKey]), needed[missingKey] - (delivered[missingKey] || 0));
               if (take >= 1) {
@@ -725,7 +732,7 @@
             });
             if (bestT) {
               const tx = (bestT.x + 0.5) * TILE, ty = (bestT.y + 0.5) * TILE;
-              if (dist(v.x, v.y, tx, ty) > 26) {
+              if (dist(v.x, v.y, tx, ty) > 28) {
                 moveToward(v, tx, ty, dt);
               } else {
                 v.workTimer += dt;
@@ -742,14 +749,35 @@
         } else {
           // All materials delivered -> Hammer & Construct Blueprint!
           v.state = 'build';
-          if (dist(v.x, v.y, bx, by) > 28) moveToward(v, bx, by, dt);
+          if (dist(v.x, v.y, bx, by) > buildReach + 4) moveToward(v, bx, by, dt, { goalBldId: tb.id });
           else {
             const toolB = v.equip.main && D.ITEMS[v.equip.main]?.job === 'builder' ? (1 + D.ITEMS[v.equip.main].bonus) : 0.75;
-            tb.buildProg += (0.16 + v.str * 0.015) * toolB * dt;
+            const tutBoost = !state.namedAfterTutorial ? 2.4 : 1.0;
+            tb.buildProg += (0.16 + v.str * 0.015) * toolB * tutBoost * dt;
             v.energy = Math.max(0, v.energy - 2 * dt);
             gainXp(v, 3 * dt);
             if (!tb.built && tb.buildProg >= 1) {
-              tb.buildProg = 1; tb.built = true;
+              tb.buildProg = 1; tb.built = true; tb.priorityBuild = false;
+              // Gently push any villager standing inside the new building footprint to an adjacent free tile!
+              const [bw, bh] = getSize(tb.type);
+              if (tb.type !== 'road' && tb.type !== 'bridge_river' && tb.type !== 'bridge_cliff') {
+                state.villagers.forEach(vl => {
+                  const vtx = Math.floor(vl.x / TILE), vty = Math.floor(vl.y / TILE);
+                  if (vtx >= tb.x && vtx < tb.x + bw && vty >= tb.y && vty < tb.y + bh) {
+                    const exitPts = [];
+                    for (let ex = tb.x - 1; ex <= tb.x + bw; ex++) {
+                      for (let ey = tb.y - 1; ey <= tb.y + bh; ey++) {
+                        if (ex >= tb.x && ex < tb.x + bw && ey >= tb.y && ey < tb.y + bh) continue;
+                        if (isTileWalkable(ex, ey)) exitPts.push({ x: (ex + 0.5) * TILE, y: (ey + 0.5) * TILE });
+                      }
+                    }
+                    if (exitPts.length) {
+                      exitPts.sort((a, b2) => dist(vl.x, vl.y, a.x, a.y) - dist(vl.x, vl.y, b2.x, b2.y));
+                      vl.x = exitPts[0].x; vl.y = exitPts[0].y; vl._path = null;
+                    }
+                  }
+                });
+              }
               if (tb.type === 'bridge_river') {
                 state.unlockedZones.river_east = true;
                 gainVillageXp(80);
@@ -1103,7 +1131,10 @@
       const ang = Math.atan2(wp.y - v.y, wp.x - v.x);
       const nx = v.x + Math.cos(ang) * spd * dt;
       const ny = v.y + Math.sin(ang) * spd * dt;
-      if (isFlying || isTileWalkable(Math.floor(nx / TILE), Math.floor(ny / TILE), opts.goalBldId || null, false)) {
+      const curTx = Math.floor(v.x / TILE), curTy = Math.floor(v.y / TILE);
+      const nextTx = Math.floor(nx / TILE), nextTy = Math.floor(ny / TILE);
+      const curBlocked = !isFlying && !isTileWalkable(curTx, curTy, opts.goalBldId || null, false);
+      if (isFlying || curBlocked || isTileWalkable(nextTx, nextTy, opts.goalBldId || null, false)) {
         v.x = nx; v.y = ny;
       } else {
         v._path = null; // Re-path around obstacle
@@ -1158,7 +1189,18 @@
     if (!isDragging) return;
     isDragging = false;
     if (isDraggingGhost) { isDraggingGhost = false; return; }
-    if (movedDist < 8 && state) handleMapClick(e.clientX, e.clientY);
+    if (movedDist < 8 && state) {
+      if (state.rallyMode) {
+        const w = screenToWorld(e.clientX, e.clientY);
+        state.rallyPoint = { x: w.x, y: w.y };
+        state.rallyMode = false;
+        state.tutorialRallyDone = true;
+        showToast('🚩 Bendera Rally dipasang! Penjaga akan berkumpul di sana saat siaga.');
+        updateQuestBox();
+        return;
+      }
+      handleMapClick(e.clientX, e.clientY);
+    }
   });
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
@@ -1211,6 +1253,7 @@
       spent: {}
     });
     showToast(`📐 Blueprint ${def.name} diletakkan!`);
+    updateQuestBox();
 
     // Auto-Continue Road in the same direction!
     if (placedType === 'road') {
@@ -1278,55 +1321,83 @@
   };
 
   // =========================================================
-  // 6. TUTORIAL QUEST TRACKER & MODALS
+  // 6. TUTORIAL QUEST TRACKER & MODALS (v1.1 Extended Flow)
   // =========================================================
   function updateQuestBox() {
     if (!state) return;
     const box = document.getElementById('questBox');
-    const bf = state.buildings.find(b => b.built && b.type === 'bonfire');
-    const hasGuard = bf && state.villagers.some(v => !v.dead && v.jobBuildingId === bf.id);
-
-    // Tutorial ends once player assigns a Guard at Bonfire -> prompt Village Name!
-    if (hasGuard) {
+    if (state.namedAfterTutorial) {
       box.style.display = 'none';
-      if (!state.namedAfterTutorial) {
-        state.namedAfterTutorial = true;
-        openNameVillageModal();
-      }
+      state.tutorialPaused = false;
       return;
     }
     box.style.display = 'block';
 
+    const bf = state.buildings.find(b => b.built && b.type === 'bonfire');
+    const bpBf = state.buildings.find(b => b.type === 'bonfire');
+    const tent = state.buildings.find(b => b.built && b.type === 'tent');
+    const bpTent = state.buildings.find(b => b.type === 'tent');
+    const wc = state.buildings.find(b => b.built && b.type === 'woodcutter');
+    const bpWc = state.buildings.find(b => b.type === 'woodcutter');
+    const ht = state.buildings.find(b => b.built && b.type === 'hunter');
+    const bpHt = state.buildings.find(b => b.type === 'hunter');
+    const ck = state.buildings.find(b => b.built && b.type === 'cookhouse');
+    const bpCk = state.buildings.find(b => b.type === 'cookhouse');
+
     let text = '', sub = '';
     if (!bf) {
-      const bp = state.buildings.find(b => b.type === 'bonfire');
       text = '1. Bangun Api Ungun (🔥)';
-      sub = bp
-        ? `Warga sedang mengangkut kayu (${bp.delivered?.wood || 0}/${bp.needed?.wood || 8})...`
+      sub = bpBf
+        ? `Warga sedang mengangkut kayu (${bpBf.delivered?.wood || 0}/${bpBf.needed?.wood || 8})...`
         : 'Klik 🏗️ Bangun → pilih Api Ungun → letakkan di daratan.';
-    } else if (!hasBuilt('tent')) {
-      text = '2. Bangun Tenda Kecil (⛺)';
-      sub = 'Tempat simpan, tidur, & makan sementara.';
+      state.tutorialPaused = !bpBf;
+    } else if (!state.tutorialRallyDone) {
+      text = '2. Pasang Bendera Rally (🚩)';
+      sub = 'Ketuk Api Ungun di peta → klik Bendera Rally untuk titik kumpul penjaga.';
+      state.tutorialPaused = !state.rallyMode;
+    } else if (!tent) {
+      text = '3. Bangun Tenda Kecil (⛺)';
+      sub = bpTent ? 'Warga sedang membangun Tenda Kecil (cepat)...' : 'Tempat simpan, tidur, & makan sementara.';
+      state.tutorialPaused = !bpTent;
+    } else if (!wc) {
+      text = '4. Bangun Pos Penebang (🪓)';
+      sub = bpWc ? 'Warga sedang membangun Pos Penebang...' : 'Warga akan menebang kayu & menyetornya ke sini.';
+      state.tutorialPaused = !bpWc;
+    } else if (!ht || !ck) {
+      text = '5. Pos Berburu & Tempat Makan (🏹🍲)';
+      sub = (!ht ? (bpHt ? 'Membangun Pos Berburu...' : 'Bangun Pos Berburu dulu.') : (bpCk ? 'Membangun Tempat Makan...' : 'Sekarang bangun Tempat Makan.'));
+      state.tutorialPaused = !((!ht && bpHt) || (ht && !ck && bpCk));
+    } else if (!state.tutorialAlertDone) {
+      text = '6. Coba Mekanik Siaga (⚔️)';
+      sub = 'Ketuk tombol Siaga di kanan atas untuk memaksa warga bersiap bertahan!';
+      state.tutorialPaused = true;
     } else {
-      text = '3. Tugaskan Penjaga (⚔️)';
-      sub = 'Klik Api Ungun di peta → tugaskan 1 warga sebagai Penjaga jalan kaki.';
+      box.style.display = 'none';
+      state.tutorialPaused = true;
+      if (!state.namedAfterTutorial && !document.getElementById('modalBackdrop').classList.contains('open')) {
+        openNameVillageModal();
+      }
+      return;
     }
     document.getElementById('questText').textContent = text;
     document.getElementById('questSub').textContent = sub;
   }
 
   function openNameVillageModal() {
-    openModal('🏡 Tutorial Selesai! Beri Nama Desamu', `<div class="card">
-      <div class="small" style="margin-bottom:8px;">Sebagai Kepala Desa, tentukan nama untuk permukiman pertamamu:</div>
+    openModal(tr('camp_title', 'Kamp Ini Bertahan!'), `<div class="card">
+      <div class="small" style="margin-bottom:8px;">${tr('camp_sub', 'Perkuat desa dan bertahan dari serangan monster.')}</div>
       <div class="row">
-        <input type="text" id="villageNameInput" value="${state.villageName || 'Kamp Penyintas'}" maxlength="24" style="flex:1;background:#1e293b;border:1px solid #475569;color:#fff;padding:7px 10px;border-radius:8px;font-size:13px;" />
-        <button class="btn btn-success" onclick="window._saveVillageName()">Simpan</button>
+        <input type="text" id="villageNameInput" placeholder="${tr('camp_placeholder', 'Masukkan Nama Kamp')}" value="${state.villageName || ''}" maxlength="24" style="flex:1;background:#1e293b;border:1px solid #475569;color:#fff;padding:7px 10px;border-radius:8px;font-size:13px;" />
+        <button class="btn btn-success" onclick="window._saveVillageName()">${tr('camp_start', 'Mulai')}</button>
       </div>
     </div>`);
   }
   window._saveVillageName = () => {
     const inp = document.getElementById('villageNameInput');
     if (inp && inp.value.trim()) state.villageName = inp.value.trim();
+    else state.villageName = 'Kamp Penyintas';
+    state.namedAfterTutorial = true;
+    state.tutorialPaused = false;
     closeModal();
     showToast(`🏡 Selamat memimpin ${state.villageName}!`);
   };
@@ -1498,6 +1569,9 @@
       <p class="small" style="margin:5px 0;">${def.desc}</p>
       <div class="row" style="margin-top:8px;">
         ${nextCost ? `<button class="btn" ${canAfford(nextCost) && b.built ? '' : 'disabled'} onclick="window._upBld(${b.id})">Upgrade (${nextStr})</button>` : `<span class="tag">Level Maksimal</span>`}
+        ${!b.built ? `<button class="btn btn-success" onclick="window._prioBuild(${b.id})">${b.priorityBuild ? '⭐ Prioritas Aktif' : '⭐ Prioritas Pembuatan'}</button>` : ''}
+        ${b.type === 'bonfire' && b.built ? `<button class="btn btn-sec" onclick="window._startRally()">🚩 Bendera Rally</button>` : ''}
+        ${b.type === 'wall' && b.built && b.hp < b.maxHp ? `<button class="btn btn-success" onclick="window._prioRepairWalls()">🔧 Prioritas Perbaikan (Semua Dinding)</button>` : ''}
         ${state.bossDefeated100 ? `<button class="btn btn-sec" onclick="window._relocBld(${b.id})">Pindahkan</button>` : ''}
         ${b.type !== 'bonfire' ? `<button class="btn btn-danger" onclick="window._delBld(${b.id})">Hancurkan (Refund ${Math.round(diff.refund*100)}%)</button>` : ''}
       </div>
@@ -1718,10 +1792,33 @@
       btn.classList.add('active');
     };
   });
+  window._prioBuild = (bid) => {
+    const b = state.buildings.find(x => x.id === bid);
+    if (!b) return;
+    b.priorityBuild = !b.priorityBuild;
+    showToast(b.priorityBuild ? `⭐ Prioritas pembuatan aktif: ${D.BUILDINGS[b.type].name}` : 'Prioritas pembuatan dinonaktifkan.');
+    openBuildingModal(bid);
+  };
+  window._startRally = () => {
+    closeModal();
+    state.rallyMode = true;
+    showToast('🚩 Ketuk lokasi di peta untuk memasang Bendera Rally!');
+    updateQuestBox();
+  };
+  window._prioRepairWalls = () => {
+    let count = 0;
+    state.buildings.forEach(w => {
+      if (w.type === 'wall' && w.built && w.hp < w.maxHp) { w.priorityRepair = true; count++; }
+    });
+    showToast(count > 0 ? `🔧 Prioritas perbaikan aktif untuk ${count} dinding rusak!` : 'Semua dinding sudah utuh.');
+    closeModal();
+  };
   document.getElementById('callArmsBtn').onclick = () => {
     state.callToArms = !state.callToArms;
+    if (!state.namedAfterTutorial) state.tutorialAlertDone = true;
     showToast(state.callToArms ? '⚔️ SIAGA DARURAT AKTIF!' : '🛡️ Siaga darurat dimatikan.');
     updateHUD();
+    updateQuestBox();
   };
   document.getElementById('questBox').onclick = () => {
     const qb = document.getElementById('questBox');
