@@ -145,6 +145,7 @@
     state = {
       slot: slotNum, difficulty: diffId, day: 1, timeInDay: 0, speed: 1,
       villageName: 'Kamp Penyintas', namedAfterTutorial: false,
+      villageLv: 1, villageXp: 0,
       monstersKilled: 0, bossesKilled: 0,
       coins: 0, inv, eqStock: {}, map,
       unlockedZones: { river_east: false, north_cliff: false, south_peninsula: false },
@@ -301,6 +302,26 @@
     return rd ? 1 + ([0, 0.15, 0.30, 0.45, 0.65, 0.85][rd.lv] || 0.85) : 1;
   }
 
+  function gainVillageXp(amt) {
+    if (!state) return;
+    if ((state.villageLv || 1) >= 20) return;
+    state.villageXp = (state.villageXp || 0) + amt;
+    const need = (state.villageLv || 1) * 100;
+    if (state.villageXp >= need) {
+      state.villageXp -= need;
+      state.villageLv = (state.villageLv || 1) + 1;
+      showToast(`⭐ LEVEL DESA NAIK KE LV ${state.villageLv}! Kuota bangunan bertambah!`);
+    }
+  }
+  function getEffectiveMaxCount(type) {
+    const def = D.BUILDINGS[type];
+    if (!def) return 1;
+    if (def.maxCount <= 1 || def.maxCount >= 9999) return def.maxCount;
+    const vlv = state?.villageLv || 1;
+    const frac = Math.min(1, 0.25 + ((vlv - 1) / 14) * 0.75);
+    return Math.max(1, Math.min(def.maxCount, Math.round(def.maxCount * frac)));
+  }
+
   // =========================================================
   // 4. ADAPTIVE BALANCING & SILENT AI DIRECTOR
   // =========================================================
@@ -370,6 +391,7 @@
         if (b.upgradeProg >= 1) {
           b.upgrading = false; b.upgradeProg = 0;
           b.lv += 1; b.maxHp = 120 + b.lv * 45; b.hp = b.maxHp;
+          gainVillageXp(10 * b.lv);
           showToast(`⬆️ ${D.BUILDINGS[b.type].name} selesai di-upgrade ke Lv ${b.lv}!`);
         }
       }
@@ -485,30 +507,49 @@
     const targetPower = vcp * modeScale * gacha;
 
     const pool = D.MONSTERS.filter(m => m.minDay <= d);
-    const maxCount = d <= 2 ? (state.difficulty === 'mudah' ? 1 : 2) : Math.min(24, Math.max(1, Math.round(targetPower / 32)));
+    const activeCap = 28;
+    const remainingCap = Math.max(0, activeCap - state.monsters.length);
+    const maxCount = Math.min(remainingCap, d <= 2 ? (state.difficulty === 'mudah' ? 1 : 2) : Math.min(24, Math.max(1, Math.round(targetPower / 32))));
+    const hpDiff = diff.monsterMult || 1;
+    const dmgDiff = diff.monsterDmgMult || diff.monsterMult || 1;
+    const unlockedZones = state.unlockedZones || {};
+
+    function pickSpawnPos() {
+      // Only spawn in unlocked zones (starter zone always open)
+      const choices = ['start'];
+      if (unlockedZones.river_east) choices.push('river_east');
+      if (unlockedZones.north_cliff) choices.push('north_cliff');
+      const z = choices[Math.floor(Math.random() * choices.length)];
+      if (z === 'river_east') return { x: (66 + Math.floor(Math.random() * 20)) * TILE, y: (24 + Math.floor(Math.random() * 14)) * TILE };
+      if (z === 'north_cliff') return { x: (24 + Math.floor(Math.random() * 34)) * TILE, y: (6 + Math.floor(Math.random() * 8)) * TILE };
+      return { x: (12 + Math.floor(Math.random() * 44)) * TILE, y: (22 + Math.floor(Math.random() * 6)) * TILE };
+    }
 
     for (let i = 0; i < maxCount; i++) {
       const k = pool[Math.floor(Math.random() * pool.length)];
-      const hpScale = Math.max(0.55, Math.min(2.2, (0.6 + d * 0.015) * diff.monsterMult));
+      const hpScale = Math.max(0.45, Math.min(2.4, (0.65 + d * 0.015) * hpDiff));
       const hp = Math.round(k.hp * hpScale);
+      const pos = pickSpawnPos();
       state.monsters.push({
         id: state.nextId++, name: k.name, isBoss: false, flying: !!k.flying,
-        x: (12 + Math.floor(Math.random() * 52)) * TILE, y: (22 + Math.floor(Math.random() * 6)) * TILE,
-        hp, maxHp: hp, dmg: Math.round(k.dmg * Math.max(0.6, diff.monsterMult * (0.7 + d * 0.01))),
+        x: pos.x, y: pos.y,
+        hp, maxHp: hp, dmg: Math.round(k.dmg * Math.max(0.6, dmgDiff * (0.7 + d * 0.01))),
         spd: k.spd, col: k.col, r: k.r, poison: k.poison, drops: k.drops, atkCd: 0
       });
     }
     if (D.BOSSES[d]) {
       const b = D.BOSSES[d];
-      const bhp = Math.round(b.hp * diff.monsterMult);
+      const bhp = Math.round(b.hp * hpDiff);
+      const bpos = pickSpawnPos();
       state.monsters.push({
         id: state.nextId++, name: b.name, isBoss: true, isLastBoss: !!b.isLast, flying: false,
-        x: 44 * TILE, y: 24 * TILE, hp: bhp, maxHp: bhp,
-        dmg: Math.round(b.dmg * diff.monsterMult), spd: b.spd, col: b.col, r: b.r,
-        coins: b.coins, drops: b.drops, atkCd: 0
+        x: bpos.x, y: bpos.y, hp: bhp, maxHp: bhp,
+        dmg: Math.round(b.dmg * dmgDiff), spd: b.spd, col: b.col, r: b.r,
+        coins: Math.round((b.coins || 0) * (diff.coinMult || 1)),
+        drops: b.drops, atkCd: 0, skillCd: 10, bossSkillTier: diff.bossSkillTier ?? 1
       });
       showToast(`⚠️ MALAM BOSS HARI ${d}: ${b.name} MUNCUL!`);
-    } else {
+    } else if (maxCount > 0) {
       showToast(`🌙 Malam tiba! ${maxCount} hewan mutan muncul dari kegelapan hutan!`);
     }
   }
@@ -711,11 +752,14 @@
               tb.buildProg = 1; tb.built = true;
               if (tb.type === 'bridge_river') {
                 state.unlockedZones.river_east = true;
+                gainVillageXp(80);
                 showToast('🌉 Jembatan Sungai selesai! Wilayah Seberang Sungai TERBUKA!');
               } else if (tb.type === 'bridge_cliff') {
-                if (tb.y <= 24) { state.unlockedZones.north_cliff = true; showToast('⛰️ Jembatan Jurang selesai! Dataran Tinggi Utara TERBUKA!'); }
+                gainVillageXp(80);
+                if (tb.y <= 24) { state.unlockedZones.north_cliff = true; showToast('⛰️ Jalur Tebing selesai! Dataran Tinggi Utara TERBUKA!'); }
                 else { state.unlockedZones.south_peninsula = true; showToast('🏝️ Jembatan Selat selesai! Semenanjung Kuno TERBUKA!'); }
               } else {
+                gainVillageXp(tb.type === 'road' || tb.type === 'wall' ? 5 : 25);
                 showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
               }
             }
@@ -861,6 +905,7 @@
       // Leave Carcass on the ground for Hunter to harvest!
       state.monstersKilled = (state.monstersKilled || 0) + 1;
       if (m.isBoss) state.bossesKilled = (state.bossesKilled || 0) + 1;
+      gainVillageXp(m.isBoss ? 200 : 12);
       state.carcasses.push({ id: state.nextId++, x: m.x, y: m.y, col: m.col, drops: m.drops || { raw_meat: 2, leather_raw: 1 } });
       state.coins += m.coins || 5;
       if (m.isLastBoss && !state.bossDefeated100) {
@@ -1342,6 +1387,11 @@
     document.getElementById('callArmsBtn').classList.toggle('active', state.callToArms);
     document.getElementById('bagAlert').style.display = (state.inv.food < 4 || getStorageUsed() >= getStorageCap() * 0.95) ? 'block' : 'none';
 
+    document.getElementById('villageLvNum').textContent = state.villageLv || 1;
+    const vNeed = (state.villageLv || 1) * 100;
+    const vPct = Math.min(100, Math.round(((state.villageXp || 0) / vNeed) * 100));
+    document.getElementById('villageLvBtn').style.setProperty('--xp', vPct + '%');
+
     // Progressive Disclosure: Hide locked features until unlocked!
     document.getElementById('btnBag').style.display = (hasBuilt('tent') || hasBuilt('warehouse')) ? 'flex' : 'none';
     document.getElementById('btnCraft').style.display = (hasBuilt('workshop') || hasBuilt('blacksmith')) ? 'flex' : 'none';
@@ -1412,8 +1462,9 @@
       const count = state.buildings.filter(b => b.type === type).length;
       const cost = getCostForLevel(type, 1);
       const costStr = def.coinCost ? `🪙 ${def.coinCost}` : Object.entries(cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
-      const capStr = def.maxCount >= 9999 ? '∞' : `${count}/${def.maxCount}`;
-      const ok = count < def.maxCount && (!def.coinCost || state.coins >= def.coinCost);
+      const effMax = getEffectiveMaxCount(type);
+      const capStr = effMax >= 9999 ? '∞' : `${count}/${effMax}`;
+      const ok = count < effMax && (!def.coinCost || state.coins >= def.coinCost);
       html += `<div class="card">
         <div class="row"><strong>${def.ico} ${def.name}</strong><span class="small">${capStr} • Lv ${def.maxLv}</span></div>
         <div class="small" style="margin:4px 0 6px;">${def.desc}</div>
@@ -1672,6 +1723,14 @@
     document.getElementById('questMinBtn').textContent = qb.classList.contains('expanded') ? '−' : '+';
   };
   document.getElementById('profileBtn').onclick = openProfileModal;
+  document.getElementById('villageLvBtn').onclick = () => {
+    const vlv = state.villageLv || 1, vxp = state.villageXp || 0, need = vlv * 100;
+    openModal(`⭐ Level Desa — Lv ${vlv}/20`, `<div class="card">
+      <div class="row"><strong>EXP Desa</strong><span>${vxp} / ${need}</span></div>
+      <div class="bar-wrap" style="margin-top:6px;"><div class="bar-fill" style="width:${Math.min(100, vxp/need*100)}%;background:#22c55e;"></div></div>
+      <div class="small" style="margin-top:8px;">Dapatkan EXP dari membangun bangunan, upgrade, membuka Jembatan, & mengalahkan monster. Naikkan Level Desa untuk memperbesar kuota maksimal bangunan!</div>
+    </div>`);
+  };
   document.getElementById('btnBag').onclick = openBagModal;
   document.getElementById('btnBuild').onclick = openBuildModal;
   document.getElementById('btnVillagers').onclick = openVillagersListModal;
@@ -1726,8 +1785,90 @@
         <small>Refund ${Math.round(d.refund * 100)}%${d.permadeath ? ' • Gugur Permanen' : ''}</small>
       </div>`).join('');
   }
+  // ===== v1.1: Language (i18n) & Graphics Quality Settings =====
+  const LANG_KEYS = Object.keys(D.LANGUAGES || { id: { label: 'Indonesia' }, en: { label: 'English' } });
+  const QUAL_KEYS = Object.keys(D.QUALITY_PRESETS || { low: { label: 'Rendah' }, medium: { label: 'Sedang' }, high: { label: 'Tinggi' } });
+  let curLang = localStorage.getItem('tns_lang') || 'id';
+  if (!LANG_KEYS.includes(curLang)) curLang = 'id';
+  let curQuality = localStorage.getItem('tns_quality') || 'medium';
+  if (!QUAL_KEYS.includes(curQuality)) curQuality = 'medium';
+  window.TNS_LANG = curLang;
+  window.TNS_QUALITY = (D.QUALITY_PRESETS && D.QUALITY_PRESETS[curQuality]) || { id: 'medium', dprCap: 1.5, particles: 0.75, shadows: true, decor: true, targetFps: 60 };
+
+  function tr(key, fallback) {
+    const dict = (D.I18N && (D.I18N[curLang] || D.I18N.id)) || {};
+    return dict[key] || fallback || key;
+  }
+  function applySettingsUI() {
+    const optLang = document.getElementById('optLangBtn');
+    const optQual = document.getElementById('optQualityBtn');
+    const langLabel = (D.LANGUAGES && D.LANGUAGES[curLang]?.label) || curLang.toUpperCase();
+    const qualLabel = (D.QUALITY_PRESETS && D.QUALITY_PRESETS[curQuality]?.label) || curQuality;
+    if (optLang) optLang.innerHTML = `<span>${tr('lang', 'BAHASA')} : ${langLabel.toUpperCase()}</span>`;
+    if (optQual) optQual.innerHTML = `<span>${tr('quality', 'GRAFIK')} : ${qualLabel.toUpperCase()}</span>`;
+    const playBtn = document.getElementById('tsPlayBtn');
+    const optBtn = document.getElementById('tsOptBtn');
+    const skipBtn = document.getElementById('storySkipBtn');
+    const hintEl = document.getElementById('storyHint');
+    if (playBtn) playBtn.textContent = tr('play', 'Mulai');
+    if (optBtn) optBtn.textContent = tr('options', 'Opsi');
+    if (skipBtn) skipBtn.textContent = tr('skip', 'Skip');
+    if (hintEl) hintEl.textContent = tr('next', 'Ketuk untuk lanjut');
+  }
+  const optLangBtn = document.getElementById('optLangBtn');
+  if (optLangBtn) optLangBtn.onclick = () => {
+    curLang = LANG_KEYS[(LANG_KEYS.indexOf(curLang) + 1) % LANG_KEYS.length];
+    localStorage.setItem('tns_lang', curLang);
+    window.TNS_LANG = curLang;
+    applySettingsUI();
+  };
+  const optQualBtn = document.getElementById('optQualityBtn');
+  if (optQualBtn) optQualBtn.onclick = () => {
+    curQuality = QUAL_KEYS[(QUAL_KEYS.indexOf(curQuality) + 1) % QUAL_KEYS.length];
+    localStorage.setItem('tns_quality', curQuality);
+    window.TNS_QUALITY = D.QUALITY_PRESETS[curQuality];
+    applySettingsUI();
+    if (typeof resize === 'function') resize();
+  };
+  applySettingsUI();
+
+  // ===== v1.1: Story Cutscene Player (Intro 5 Slides / Ending 3 Slides) =====
+  function playStoryOverlay(kind, onDone) {
+    const bank = kind === 'ending' ? D.ENDING_SLIDES : D.INTRO_SLIDES;
+    const slides = (bank && (bank[curLang] || bank.id)) || [];
+    const overlay = document.getElementById('storyOverlay');
+    if (!overlay || !slides.length) { if (onDone) onDone(); return; }
+    let idx = 0;
+    const finish = () => {
+      overlay.style.display = 'none';
+      overlay.onclick = null;
+      if (onDone) onDone();
+    };
+    const renderSlide = () => {
+      const s = slides[idx];
+      overlay.style.background = s.bg || '#0f172a';
+      document.getElementById('storyArt').textContent = s.icon || '🔥';
+      document.getElementById('storyTitle').textContent = s.title || '';
+      document.getElementById('storyText').textContent = s.text || '';
+      document.getElementById('storyDots').innerHTML = slides.map((_, i) => `<span class="story-dot ${i === idx ? 'active' : ''}"></span>`).join('');
+    };
+    document.getElementById('storySkipBtn').onclick = (e) => { e.stopPropagation(); finish(); };
+    overlay.onclick = () => {
+      idx++;
+      if (idx >= slides.length) finish();
+      else renderSlide();
+    };
+    overlay.style.display = 'flex';
+    renderSlide();
+  }
+  window.TNS_PLAY_ENDING = (cb) => playStoryOverlay('ending', cb);
+
   window._tPickNew = (n) => { pendingNewSlot = n; showTsView('tsDiffPanel'); };
-  window._tStartDiff = (id) => { selectedDifficulty = id; createNewGame(id, pendingNewSlot); };
+  window._tStartDiff = (id) => {
+    selectedDifficulty = id;
+    document.getElementById('titleScreen').style.display = 'none';
+    playStoryOverlay('intro', () => createNewGame(id, pendingNewSlot));
+  };
   window._tLoad = (n) => loadFromSlot(n);
   window._tDel = (n) => {
     if (confirm(`Hapus data di Slot ${n}?`)) {
@@ -1737,10 +1878,16 @@
   };
   renderTitleScreen();
 
-  // Main Loop
+  // Main Loop with Quality-aware FPS throttle
   let lastT = performance.now();
   function loop(now) {
-    const dt = Math.min(0.1, (now - lastT) / 1000);
+    const minFrameMs = (window.TNS_QUALITY && window.TNS_QUALITY.targetFps === 30) ? 31 : 0;
+    const elapsedMs = now - lastT;
+    if (minFrameMs && elapsedMs < minFrameMs) {
+      requestAnimationFrame(loop);
+      return;
+    }
+    const dt = Math.min(0.1, elapsedMs / 1000);
     lastT = now;
     update(dt);
     window.TNS_RENDER.draw(ctx, state, cam, ghost, now / 1000);

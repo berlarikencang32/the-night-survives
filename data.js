@@ -8,11 +8,13 @@ window.TNS_DATA = {
   DAY_SECONDS: 240,
   DAY_RATIO: 0.62,
 
+  VERSION: 'v1.1',
+
   DIFFICULTIES: {
-    mudah: { id: 'mudah', name: 'Mudah', refund: 1.0, monsterMult: 0.75, hungerMult: 0.75, permadeath: false, desc: 'Refund 100%, monster ringan, warga pingsan (tidak gugur).' },
-    normal: { id: 'normal', name: 'Normal', refund: 0.8, monsterMult: 1.0, hungerMult: 1.0, permadeath: false, desc: 'Refund 80%, tantangan seimbang ala The Bonfire 2.' },
-    berat: { id: 'berat', name: 'Berat', refund: 0.6, monsterMult: 1.3, hungerMult: 1.2, permadeath: false, desc: 'Refund 60%, monster ganas & cepat lapar.' },
-    mimpi_buruk: { id: 'mimpi_buruk', name: 'Mimpi Buruk', refund: 0.4, monsterMult: 1.65, hungerMult: 1.35, permadeath: true, desc: 'Refund 40%, monster brutal, warga HP 0 gugur permanen!' }
+    mudah: { id: 'mudah', name: 'Mudah', refund: 0.9, monsterMult: 0.6, monsterDmgMult: 0.7, expMult: 1.0, coinMult: 1.0, bossSkillTier: 0, hungerMult: 0.75, permadeath: true, desc: 'Refund 90%, HP monster 60%, DMG 70%, skill bos terkunci. Warga bisa gugur.' },
+    normal: { id: 'normal', name: 'Normal', refund: 0.75, monsterMult: 0.8, monsterDmgMult: 0.85, expMult: 1.0, coinMult: 1.0, bossSkillTier: 1, hungerMult: 1.0, permadeath: true, desc: 'Refund 75%, HP monster 80%, DMG 85%, skill bos standar. Warga bisa gugur.' },
+    berat: { id: 'berat', name: 'Berat', refund: 0.5, monsterMult: 1.0, monsterDmgMult: 1.0, expMult: 1.15, coinMult: 1.15, bossSkillTier: 2, hungerMult: 1.15, permadeath: true, desc: 'Refund 50%, HP monster 100%, skill bos penuh, bonus Koin/EXP +15%.' },
+    mimpi_buruk: { id: 'mimpi_buruk', name: 'Mimpi Buruk', refund: 0.25, monsterMult: 1.2, monsterDmgMult: 1.2, expMult: 1.35, coinMult: 1.35, bossSkillTier: 3, hungerMult: 1.3, permadeath: true, desc: 'Refund 25%, HP monster 120%, skill bos + Enrage, bonus Koin/EXP +35%.' }
   },
 
   RESOURCES: {
@@ -282,5 +284,116 @@ window.TNS_DATA = {
   },
 
   MALE_NAMES: ['Bima', 'Raka', 'Damar', 'Tegar', 'Bayu', 'Galih', 'Arga', 'Wira', 'Satria', 'Nanda'],
-  FEMALE_NAMES: ['Sari', 'Laras', 'Kira', 'Nadia', 'Tari', 'Dewi', 'Rani', 'Ayu', 'Sinta', 'Citra']
+  FEMALE_NAMES: ['Sari', 'Laras', 'Kira', 'Nadia', 'Tari', 'Dewi', 'Rani', 'Ayu', 'Sinta', 'Citra'],
+
+  // Village Level EXP thresholds (Lv 1 -> Lv 15)
+  VILLAGE_LEVEL_EXP: [0, 60, 140, 260, 420, 620, 880, 1200, 1600, 2100, 2700, 3400, 4200, 5200, 6500],
+
+  // Progressive building slot limits by Village Level
+  getBuildingLimit(type, villageLv = 1, endGame = false) {
+    const def = this.BUILDINGS[type];
+    if (!def) return 0;
+    const baseMax = def.maxCount || 1;
+    if (type === 'road') return 9999;
+    if (type === 'wall') {
+      if (endGame) return 220;
+      const wallCaps = [25, 35, 45, 55, 70, 85, 100, 115, 130, 140, 150, 160, 170, 185, 200];
+      return wallCaps[Math.min(wallCaps.length - 1, Math.max(0, villageLv - 1))];
+    }
+    if (baseMax <= 1) return 1;
+    if (def.isDecor) return villageLv >= 10 || endGame ? baseMax : Math.ceil(baseMax * 0.5);
+    // Scale smoothly from 1..baseMax across Lv 1..15
+    const ratio = Math.min(1, 0.28 + (Math.max(1, villageLv) - 1) * 0.055);
+    return Math.min(baseMax, Math.max(1, Math.ceil(baseMax * ratio)));
+  },
+
+  QUALITY_PRESETS: {
+    low: { id: 'low', label: 'Rendah', dprCap: 1, particles: 0.4, shadows: false, decor: false, targetFps: 30 },
+    medium: { id: 'medium', label: 'Sedang', dprCap: 1.5, particles: 0.75, shadows: true, decor: true, targetFps: 60 },
+    high: { id: 'high', label: 'Tinggi', dprCap: 2, particles: 1.0, shadows: true, decor: true, targetFps: 60 }
+  },
+
+  LANGUAGES: {
+    id: { label: 'Indonesia', code: 'id' },
+    en: { label: 'English', code: 'en' },
+    es: { label: 'Español', code: 'es' },
+    pt: { label: 'Português', code: 'pt' }
+  },
+
+  I18N: {
+    id: {
+      play: 'Mulai', options: 'Opsi', back: 'KEMBALI', slots: 'TEMPAT', mode: 'PILIH MODE',
+      lang: 'BAHASA', quality: 'GRAFIK', skip: 'Skip', next: 'Ketuk untuk lanjut',
+      bag: 'Tas', build: 'Bangun', villagers: 'Warga', craft: 'Craft', trade: 'Dagang',
+      alert_btn: '⚔️ Siaga', day: 'Hari',
+      q_low: 'Rendah', q_med: 'Sedang', q_high: 'Tinggi',
+      camp_title: 'Kamp Ini Bertahan!',
+      camp_sub: 'Perkuat desa dan bertahan dari serangan monster.',
+      camp_placeholder: 'Masukkan Nama Kamp',
+      camp_start: 'Mulai'
+    },
+    en: {
+      play: 'Play', options: 'Options', back: 'BACK', slots: 'SLOTS', mode: 'SELECT MODE',
+      lang: 'LANGUAGE', quality: 'GRAPHICS', skip: 'Skip', next: 'Tap to continue',
+      bag: 'Bag', build: 'Build', villagers: 'Villagers', craft: 'Craft', trade: 'Trade',
+      alert_btn: '⚔️ Alert', day: 'Day',
+      q_low: 'Low', q_med: 'Medium', q_high: 'High',
+      camp_title: 'The Camp Survived!',
+      camp_sub: 'Strengthen your village and survive the monster attacks.',
+      camp_placeholder: 'Enter Camp Name',
+      camp_start: 'Start'
+    },
+    es: {
+      play: 'Jugar', options: 'Opciones', back: 'VOLVER', slots: 'RANURAS', mode: 'MODO',
+      lang: 'IDIOMA', quality: 'GRÁFICOS', skip: 'Skip', next: 'Toca para continuar',
+      bag: 'Bolsa', build: 'Construir', villagers: 'Aldeanos', craft: 'Forjar', trade: 'Comercio',
+      alert_btn: '⚔️ Alerta', day: 'Día',
+      q_low: 'Baja', q_med: 'Media', q_high: 'Alta',
+      camp_title: '¡El campamento sobrevivió!',
+      camp_sub: 'Fortalece tu aldea y sobrevive a los monstruos.',
+      camp_placeholder: 'Nombre del campamento',
+      camp_start: 'Iniciar'
+    },
+    pt: {
+      play: 'Jogar', options: 'Opções', back: 'VOLTAR', slots: 'SLOTS', mode: 'MODO',
+      lang: 'IDIOMA', quality: 'GRÁFICOS', skip: 'Skip', next: 'Toque para continuar',
+      bag: 'Bolsa', build: 'Construir', villagers: 'Aldeões', craft: 'Criar', trade: 'Comércio',
+      alert_btn: '⚔️ Alerta', day: 'Dia',
+      q_low: 'Baixa', q_med: 'Média', q_high: 'Alta',
+      camp_title: 'O acampamento sobreviveu!',
+      camp_sub: 'Fortaleça sua vila e sobreviva aos monstros.',
+      camp_placeholder: 'Nome do acampamento',
+      camp_start: 'Começar'
+    }
+  },
+
+  INTRO_SLIDES: {
+    id: [
+      { title: 'Langit yang Retak', icon: '☄️', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'Semuanya bermula pada satu malam. Sebuah meteor jatuh dari langit, melepaskan kabut virus asing ke seluruh daratan.' },
+      { title: 'Dunia yang Bermutasi', icon: '🌿', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'Tumbuhan tumbuh jauh lebih cepat dari seharusnya. Sebagian berubah menjadi racun mematikan, sebagian lainnya justru menjadi obat berharga.' },
+      { title: 'Kutukan Malam & Kekebalan', icon: '🌑', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'Anehnya, virus itu tertidur saat terkena matahari — namun aktif dan mengamuk setiap malam. Tubuh manusia kebal dari infeksi langsung, tetapi tetap tak berdaya menghadapi gigitan buas hewan mutan dan racunnya.' },
+      { title: 'Pelarian Terakhir', icon: '🏃', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'Satu per satu desa runtuh. Di antara reruntuhan, empat penyintas berlari menembus fajar mencari tempat yang masih bisa dipertahankan.' },
+      { title: 'Ujung Daratan', icon: '🔥', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'Mereka tiba di ujung daratan yang dikelilingi pantai, sungai, danau, hutan, dan bukit — penghalang alami agar monster tak datang dari segala arah. Api unggun pertama pun dinyalakan. Malam akan segera kembali. Di sinilah mereka mencoba bertahan.' }
+    ],
+    en: [
+      { title: 'The Cracked Sky', icon: '☄️', bg: 'linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a)', text: 'It all began on a single night. A meteor fell from the sky, releasing a strange viral mist across the land.' },
+      { title: 'A Mutated World', icon: '🌿', bg: 'linear-gradient(160deg,#0c2419,#1b3a24,#0f172a)', text: 'Plants grew far faster than they should. Some turned into deadly poison, while others became precious medicine.' },
+      { title: 'Curse of the Night', icon: '🌑', bg: 'linear-gradient(160deg,#1e1b4b,#311042,#09090b)', text: 'Strangely, the virus sleeps beneath the sun — yet awakens in fury every night. Humans are immune to direct infection, but vulnerable to savage bites and venom.' },
+      { title: 'The Last Escape', icon: '🏃', bg: 'linear-gradient(160deg,#2c1610,#451a03,#0f172a)', text: 'One by one, villages fell. Through the ruins, four survivors ran toward the dawn in search of a place worth defending.' },
+      { title: 'Edge of the Land', icon: '🔥', bg: 'linear-gradient(160deg,#172554,#0c4a6e,#431407)', text: 'They reached the edge of the land surrounded by sea, rivers, lakes, forests, and hills — natural barriers against the horde. The first bonfire was lit. Night is coming back. Here, they try to survive.' }
+    ]
+  },
+
+  ENDING_SLIDES: {
+    id: [
+      { title: 'Runtuhnya Sang Titan', icon: '💥', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'Dengan suara gemuruh yang mengguncang daratan, Apex Meteor Titan akhirnya tumbang. Kabut gelap yang selama ini menyelimuti kamp perlahan terurai oleh cahaya Api Ungun.' },
+      { title: 'Fajar yang Sebenarnya', icon: '🌅', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'Untuk pertama kalinya dalam seratus malam, matahari terbit tanpa rasa takut. Apa yang dulu hanyalah empat penyintas di tepi pantai, kini telah menjadi benteng kehidupan.' },
+      { title: 'Babak Baru (End-Game)', icon: '🏰', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'Namun dunia di luar sana masih luas, dan sisa-sisa meteor belum sepenuhnya padam. Kini saatnya menata ulang kamp impianmu dan membuktikan seberapa lama desa ini mampu berdiri.' }
+    ],
+    en: [
+      { title: 'Fall of the Titan', icon: '💥', bg: 'linear-gradient(160deg,#450a0a,#7c2d12,#0f172a)', text: 'With a roar that shook the earth, the Apex Meteor Titan finally fell. The dark mist slowly faded under the Bonfire light.' },
+      { title: 'The True Dawn', icon: '🌅', bg: 'linear-gradient(160deg,#7c2d12,#b45309,#1e3a8a)', text: 'For the first time in a hundred nights, the sun rose without fear. Four survivors on a quiet shore had built a fortress of life.' },
+      { title: 'A New Chapter (End-Game)', icon: '🏰', bg: 'linear-gradient(160deg,#1e3a8a,#312e81,#0f172a)', text: 'The world beyond remains vast. Now reshape your camp and prove how long your village can endure.' }
+    ]
+  }
 };

@@ -42,13 +42,25 @@
 
   <!-- View 4: Options -->
   <div class="ts-panel" id="tsOptPanel" style="display:none;">
-    <div class="ts-panel-title">OPSI</div>
+    <div class="ts-panel-title" id="optPanelTitle">OPSI</div>
     <div class="ts-slot-list">
-      <div class="bf-slot" style="cursor:default;"><span>BAHASA : INDONESIA</span></div>
-      <div class="bf-slot" style="cursor:default;"><span>GRAFIK : BERSIH (2D)</span></div>
-      <div class="bf-slot" style="cursor:default;"><span>THE NIGHT SURVIVES v0.2</span></div>
+      <button class="bf-slot" id="optLangBtn" type="button"><span>BAHASA : INDONESIA</span></button>
+      <button class="bf-slot" id="optQualityBtn" type="button"><span>GRAFIK : SEDANG</span></button>
+      <div class="bf-slot" style="cursor:default;"><span>THE NIGHT SURVIVES v1.1</span></div>
     </div>
     <button class="bf-back-btn" id="tsOptBack">KEMBALI</button>
+  </div>
+</div>
+
+<!-- Story Cutscene Overlay (Intro 5 Slides / Ending 3 Slides) -->
+<div id="storyOverlay" style="display:none;">
+  <button id="storySkipBtn" type="button">Skip</button>
+  <div class="story-card">
+    <div class="story-art" id="storyArt">☄️</div>
+    <div class="story-title" id="storyTitle"></div>
+    <div class="story-text" id="storyText"></div>
+    <div class="story-hint" id="storyHint">Ketuk untuk lanjut</div>
+    <div class="story-dots" id="storyDots"></div>
   </div>
 </div>
 
@@ -56,6 +68,9 @@
 <div class="hud-top" id="hudTop" style="display:none;">
   <div class="hud-group">
     <button class="speed-btn" id="profileBtn" title="Profil & Statistik Desa">👤</button>
+    <div class="village-lv-ring" id="villageLvRing" title="Level Desa & EXP">
+      <span class="village-lv-num" id="villageLvNum">1</span>
+    </div>
     <div class="badge" id="dayBadge">☀️ Hari 1</div>
     <div class="badge" id="clockBadge" style="color:#fbbf24;">06:00</div>
     <button class="speed-btn" data-spd="0">⏸</button>

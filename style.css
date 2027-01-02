@@ -251,3 +251,111 @@ input[type="number"] {
 }
 .bf-back-btn:hover { background: #64748b; }
 
+
+/* ===== v1.1: Village Level Ring & Story Cutscene ===== */
+.village-lv-ring {
+  --exp-deg: 0deg;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: conic-gradient(#f59e0b var(--exp-deg), rgba(255,255,255,0.16) 0deg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.village-lv-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #141923;
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(251,191,36,0.35);
+}
+
+#storyOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: linear-gradient(160deg,#1a0a1e,#3b0f2a,#0f172a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.45s ease;
+}
+#storySkipBtn {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 96;
+  background: rgba(15,23,42,0.72);
+  color: #e2e8f0;
+  border: 1px solid rgba(255,255,255,0.28);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#storySkipBtn:active { transform: scale(0.96); }
+.story-card {
+  max-width: 640px;
+  width: 100%;
+  text-align: center;
+  background: rgba(10,14,22,0.58);
+  border: 1px solid rgba(251,191,36,0.28);
+  border-radius: 18px;
+  padding: 28px 24px 22px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  backdrop-filter: blur(6px);
+}
+.story-art {
+  font-size: 64px;
+  line-height: 1.1;
+  margin-bottom: 12px;
+  filter: drop-shadow(0 6px 18px rgba(0,0,0,0.55));
+}
+.story-title {
+  color: #fde68a;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+.story-text {
+  color: #f1f5f9;
+  font-size: 15px;
+  line-height: 1.65;
+  margin-bottom: 18px;
+}
+.story-hint {
+  color: #94a3b8;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  margin-bottom: 10px;
+}
+.story-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.story-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.25);
+}
+.story-dot.active {
+  background: #fbbf24;
+  transform: scale(1.2);
+}
