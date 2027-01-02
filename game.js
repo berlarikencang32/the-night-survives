@@ -209,6 +209,7 @@
       const bf = state.buildings.find(b => b.type === 'bonfire');
       if (bf) { cam.x = (bf.x + 0.5) * TILE; cam.y = (bf.y + 0.5) * TILE; }
       startPlayUI();
+      updateQuestBox();
       showToast(`Memuat Slot ${n} — Hari ${state.day}`);
     } catch { showToast('Data save rusak.'); }
   }
@@ -377,11 +378,24 @@
     if (!prevNight && isNight() && !state.nightSpawned) {
       state.nightSpawned = true;
       spawnNightWave();
+      state.hadMonstersInWave = state.monsters.length > 0;
+      updateQuestBox();
     }
     if (!isNight() && state.monsters.length > 0) {
       // Regular monsters retreat/burn in sunlight; BOSSES stay until defeated!
       state.monsters.forEach(m => { if (!m.isBoss) m.hp -= 45 * simDt; });
       state.monsters = state.monsters.filter(m => m.hp > 0);
+    }
+    if (state.monsters.length > 0) {
+      state.hadMonstersInWave = true;
+    } else if (state.hadMonstersInWave) {
+      state.hadMonstersInWave = false;
+      if (state.callToArms) {
+        state.callToArms = false;
+        showToast('🛡️ Semua musuh dikalahkan! Mode Siaga otomatis nonaktif.');
+      }
+      if (state.rallyPoint) state.rallyPoint = null;
+      updateHUD();
     }
 
     // Tick Building Upgrades (not instant!)
@@ -1343,6 +1357,8 @@
     const bpHt = state.buildings.find(b => b.type === 'hunter');
     const ck = state.buildings.find(b => b.built && b.type === 'cookhouse');
     const bpCk = state.buildings.find(b => b.type === 'cookhouse');
+    const hasGuard = bf && state.villagers.some(v => !v.dead && v.jobBuildingId === bf.id);
+    const night = isNight();
 
     let text = '', sub = '';
     if (!bf) {
@@ -1351,25 +1367,37 @@
         ? `Warga sedang mengangkut kayu (${bpBf.delivered?.wood || 0}/${bpBf.needed?.wood || 8})...`
         : 'Klik 🏗️ Bangun → pilih Api Ungun → letakkan di daratan.';
       state.tutorialPaused = !bpBf;
-    } else if (!state.tutorialRallyDone) {
-      text = '2. Pasang Bendera Rally (🚩)';
-      sub = 'Ketuk Api Ungun di peta → klik Bendera Rally untuk titik kumpul penjaga.';
-      state.tutorialPaused = !state.rallyMode;
     } else if (!tent) {
-      text = '3. Bangun Tenda Kecil (⛺)';
-      sub = bpTent ? 'Warga sedang membangun Tenda Kecil (cepat)...' : 'Tempat simpan, tidur, & makan sementara.';
+      text = '2. Bangun Tenda Kecil (⛺)';
+      sub = bpTent ? 'Warga sedang membangun Tenda Kecil...' : 'Klik 🏗️ Bangun → Tenda Kecil (waktu berhenti sampai diletakkan).';
       state.tutorialPaused = !bpTent;
     } else if (!wc) {
-      text = '4. Bangun Pos Penebang (🪓)';
-      sub = bpWc ? 'Warga sedang membangun Pos Penebang...' : 'Warga akan menebang kayu & menyetornya ke sini.';
+      text = '3. Bangun Pos Penebang (🪓)';
+      sub = bpWc ? 'Warga sedang membangun Pos Penebang...' : 'Klik 🏗️ Bangun → Pos Penebang untuk suplai kayu.';
       state.tutorialPaused = !bpWc;
-    } else if (!ht || !ck) {
-      text = '5. Pos Berburu & Tempat Makan (🏹🍲)';
-      sub = (!ht ? (bpHt ? 'Membangun Pos Berburu...' : 'Bangun Pos Berburu dulu.') : (bpCk ? 'Membangun Tempat Makan...' : 'Sekarang bangun Tempat Makan.'));
-      state.tutorialPaused = !((!ht && bpHt) || (ht && !ck && bpCk));
+    } else if (!ht) {
+      text = '4. Bangun Pos Berburu (🏹)';
+      sub = bpHt ? 'Warga sedang membangun Pos Berburu...' : 'Klik 🏗️ Bangun → Pos Berburu untuk daging & kulit.';
+      state.tutorialPaused = !bpHt;
+    } else if (!ck) {
+      text = '5. Bangun Tempat Makan (🍲)';
+      sub = bpCk ? 'Warga sedang membangun Tempat Makan...' : 'Klik 🏗️ Bangun → Tempat Makan untuk makanan matang.';
+      state.tutorialPaused = !bpCk;
+    } else if (!hasGuard) {
+      text = '6. Tugaskan 1 Penjaga (⚔️)';
+      sub = 'Ketuk Api Ungun di peta → tugaskan 1 warga sebagai Penjaga.';
+      state.tutorialPaused = true;
+    } else if (!night && !state.tutorialRallyDone) {
+      text = '7. Menunggu Malam Tiba (🌇)';
+      sub = 'Siapkan desa, menunggu malam tiba...';
+      state.tutorialPaused = false;
+    } else if (!state.tutorialRallyDone) {
+      text = '8. Pasang Bendera Rally (🚩)';
+      sub = 'Malam tiba! Ketuk Api Ungun → klik Bendera Rally → ketuk area di peta.';
+      state.tutorialPaused = true;
     } else if (!state.tutorialAlertDone) {
-      text = '6. Coba Mekanik Siaga (⚔️)';
-      sub = 'Ketuk tombol Siaga di kanan atas untuk memaksa warga bersiap bertahan!';
+      text = '9. Aktifkan Mode Siaga (⚔️)';
+      sub = 'Siaga memaksa seluruh penduduk untuk bertahan dari serangan. Ketuk tombol Siaga di kanan atas!';
       state.tutorialPaused = true;
     } else {
       box.style.display = 'none';
@@ -1648,6 +1676,7 @@
   window._job = (vid, bid, reopen) => {
     const v = state.villagers.find(x => x.id === vid);
     if (v) v.jobBuildingId = bid;
+    updateQuestBox();
     openBuildingModal(reopen);
   };
 
