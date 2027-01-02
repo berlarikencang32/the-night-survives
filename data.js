@@ -8,7 +8,7 @@ window.TNS_DATA = {
   DAY_SECONDS: 240,
   DAY_RATIO: 0.62,
 
-  VERSION: 'v1.1',
+  VERSION: 'v2.5',
 
   DIFFICULTIES: {
     mudah: { id: 'mudah', name: 'Mudah', refund: 0.9, monsterMult: 0.6, monsterDmgMult: 0.7, expMult: 1.0, coinMult: 1.0, bossSkillTier: 0, hungerMult: 0.75, permadeath: true, desc: 'Refund 90%, HP monster 60%, DMG 70%, skill bos terkunci. Warga bisa gugur.' },
@@ -19,7 +19,7 @@ window.TNS_DATA = {
 
   RESOURCES: {
     wood: { name: 'Kayu', ico: '🪵' },
-    plank: { name: 'Papan', ico: '🪜' },
+    plank: { name: 'Papan', ico: '🟫' },
     stone: { name: 'Batu', ico: '🪨' },
     clay: { name: 'Tanah Liat', ico: '🟤' },
     brick: { name: 'Batu Bata', ico: '🧱' },
@@ -32,10 +32,10 @@ window.TNS_DATA = {
     wheat: { name: 'Gandum', ico: '🌾' },
     flour: { name: 'Tepung', ico: '🥟' },
     food: { name: 'Makanan Matang', ico: '🍲' },
-    leather_raw: { name: 'Kulit Mentah', ico: '🦌' },
-    leather: { name: 'Kulit Samak', ico: '🎒' },
-    wool: { name: 'Wol', ico: '🧶' },
-    cloth: { name: 'Kain', ico: '🧵' },
+    leather_raw: { name: 'Kulit Mentah', ico: '📜' },
+    leather: { name: 'Kulit Samak', ico: '👜' },
+    wool: { name: 'Wol', ico: '☁️' },
+    cloth: { name: 'Kain', ico: '🧣' },
     bone: { name: 'Tulang', ico: '🦴' },
     herb: { name: 'Herbal Obat', ico: '🌿' },
     poison_plant: { name: 'Tanaman Racun', ico: '🟣' },
@@ -54,7 +54,7 @@ window.TNS_DATA = {
     tent: {
       name: 'Tenda Kecil', ico: '⛺', era: 1, maxLv: 3, maxCount: 1, workers: 0, reqVillageLv: 1,
       req: ['bonfire'], baseCost: { wood: 10 }, terrain: ['land', 'beach'],
-      desc: 'Basecamp awal: penyimpanan sementara, tidur sementara (4 warga), & makan sementara.'
+      desc: 'Basecamp awal: penyimpanan sementara, tidur sementara, & makan sementara.'
     },
     woodcutter: {
       name: 'Pos Penebang', ico: '🪓', era: 1, maxLv: 5, maxCount: 4, workers: 2, reqVillageLv: 1,
@@ -69,12 +69,12 @@ window.TNS_DATA = {
     cookhouse: {
       name: 'Tempat Makan', ico: '🍲', era: 1, maxLv: 5, maxCount: 3, workers: 2, reqVillageLv: 2,
       req: ['hunter'], baseCost: { wood: 16 }, terrain: ['land'],
-      desc: 'Koki mengolah Daging/Ikan/Tepung/Gandum jadi Makanan Matang. Warga makan di sini.'
+      desc: 'Koki mengolah Daging/Ikan/Gandum/Tepung jadi Makanan Matang. Warga makan di sini.'
     },
     hut: {
       name: 'Pondok Hunian', ico: '🏠', era: 2, maxLv: 5, maxCount: 12, workers: 0, reqVillageLv: 2,
       req: ['cookhouse'], baseCost: { wood: 16 }, terrain: ['land'],
-      desc: 'Kapasitas warga (+2/lv) & pulih HP/Energi lebih cepat. Lv 4-5 butuh Batu Bata.'
+      desc: 'Tempat tinggal warga & pulih HP/Energi lebih cepat. Kapasitas naik tiap level (Lv 4-5 butuh Batu Bata).'
     },
     warehouse: {
       name: 'Gudang', ico: '📦', era: 2, maxLv: 10, maxCount: 6, workers: 0, reqVillageLv: 2,
@@ -119,7 +119,7 @@ window.TNS_DATA = {
     ranch: {
       name: 'Peternakan', ico: '🐑', era: 3, maxLv: 5, maxCount: 4, workers: 2, reqVillageLv: 6,
       req: ['farm', 'hunter'], baseCost: { wood: 18, plank: 8 }, terrain: ['land'],
-      desc: 'Beternak domba/sapi: menghasilkan Daging, Kulit Mentah, Wol, & Tulang.'
+      desc: 'Beternak domba/kerbau: menghasilkan Daging, Kulit Mentah, Wol, & Tulang.'
     },
     well: {
       name: 'Sumur Desa', ico: '⛲', era: 3, maxLv: 3, maxCount: 4, workers: 0, reqVillageLv: 4,
@@ -289,22 +289,49 @@ window.TNS_DATA = {
   // Village Level EXP thresholds (Lv 1 -> Lv 15)
   VILLAGE_LEVEL_EXP: [0, 60, 140, 260, 420, 620, 880, 1200, 1600, 2100, 2700, 3400, 4200, 5200, 6500],
 
-  // Progressive building slot limits by Village Level
+  // Progressive building slot limits by Village Level (tight early game: 1 first, expands gradually!)
   getBuildingLimit(type, villageLv = 1, endGame = false) {
     const def = this.BUILDINGS[type];
     if (!def) return 0;
     const baseMax = def.maxCount || 1;
     if (type === 'road') return 9999;
+    if (baseMax <= 1) return 1;
+    const lvIdx = Math.min(14, Math.max(0, Math.floor(villageLv) - 1));
     if (type === 'wall') {
       if (endGame) return 220;
-      const wallCaps = [25, 35, 45, 55, 70, 85, 100, 115, 130, 140, 150, 160, 170, 185, 200];
-      return wallCaps[Math.min(wallCaps.length - 1, Math.max(0, villageLv - 1))];
+      const wallCaps = [20, 30, 40, 55, 70, 85, 100, 115, 130, 140, 150, 160, 170, 185, 200];
+      return wallCaps[lvIdx];
     }
-    if (baseMax <= 1) return 1;
-    if (def.isDecor) return villageLv >= 10 || endGame ? baseMax : Math.ceil(baseMax * 0.5);
-    // Scale smoothly from 1..baseMax across Lv 1..15
-    const ratio = Math.min(1, 0.28 + (Math.max(1, villageLv) - 1) * 0.055);
-    return Math.min(baseMax, Math.max(1, Math.ceil(baseMax * ratio)));
+    if (def.isDecor) return villageLv >= 12 || endGame ? baseMax : Math.max(1, Math.ceil(baseMax * 0.4));
+    const TABLES = {
+      hut:          [1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12],
+      warehouse:    [1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6],
+      woodcutter:   [1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4],
+      hunter:       [1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4],
+      cookhouse:    [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3],
+      fishing_dock: [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4],
+      sawmill:      [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3],
+      mine:         [1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6],
+      brick_kiln:   [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3],
+      farm:         [1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6],
+      ranch:        [1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4],
+      well:         [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4],
+      watchtower:   [1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10],
+      smelter:      [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3],
+      apothecary:   [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3],
+      workshop:     [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2],
+      tannery:      [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2],
+      windmill:     [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2],
+      weaver:       [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2],
+      blacksmith:   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2],
+      infirmary:    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2],
+      barracks:     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2],
+      bridge_river: [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+      bridge_cliff: [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2]
+    };
+    if (TABLES[type]) return Math.min(baseMax, TABLES[type][lvIdx]);
+    const ratio = Math.min(1, (lvIdx) / 14);
+    return Math.min(baseMax, Math.max(1, Math.floor(1 + (baseMax - 1) * ratio)));
   },
 
   QUALITY_PRESETS: {

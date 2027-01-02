@@ -326,25 +326,31 @@
     return rd ? 1 + ([0, 0.15, 0.30, 0.45, 0.65, 0.85][rd.lv] || 0.85) : 1;
   }
 
+  // Crisp inline SVG icons for materials that lack accurate emojis (plank, hide, tanned leather, wool, cloth)
+  const RES_SVG = {
+    plank: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><rect x="1" y="3" width="13" height="4.5" rx="1" fill="#c4955e" stroke="#5c3c20" stroke-width="1"/><line x1="3" y1="5.2" x2="11" y2="5.2" stroke="#8b5e34" stroke-width="0.7"/><rect x="2" y="8.2" width="13" height="4.5" rx="1" fill="#a87846" stroke="#5c3c20" stroke-width="1"/><line x1="4" y1="10.4" x2="12" y2="10.4" stroke="#6f4724" stroke-width="0.7"/></svg>',
+    leather_raw: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><path d="M3 2L8 3.2L13 2L14 7.5L12.5 14L8 12.8L3.5 14L2 7.5Z" fill="#c29464" stroke="#5c3c20" stroke-width="1"/><path d="M5 6.5Q8 8 11 6.5" fill="none" stroke="#8a5e34" stroke-width="0.9"/></svg>',
+    leather: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><rect x="2" y="3.5" width="12" height="9" rx="2" fill="#7c4524" stroke="#3b1e0d" stroke-width="1"/><rect x="3.5" y="5" width="9" height="3.2" rx="1" fill="#9a5830"/></svg>',
+    wool: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><circle cx="5.2" cy="9.2" r="3.4" fill="#f5f2eb" stroke="#94a3b8" stroke-width="0.8"/><circle cx="10.8" cy="9.2" r="3.4" fill="#f5f2eb" stroke="#94a3b8" stroke-width="0.8"/><circle cx="8" cy="6.2" r="3.8" fill="#ffffff" stroke="#94a3b8" stroke-width="0.8"/></svg>',
+    cloth: '<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;"><rect x="2" y="4" width="12" height="8" rx="2" fill="#64748b" stroke="#334155" stroke-width="1"/><rect x="3" y="6.2" width="10" height="3.6" fill="#e2e8f0"/><line x1="6.5" y1="4" x2="6.5" y2="12" stroke="#475569" stroke-width="0.8"/></svg>'
+  };
+  function resIco(k) { return RES_SVG[k] || (D.RESOURCES[k]?.ico || ''); }
+
   function gainVillageXp(amt) {
     if (!state) return;
-    if ((state.villageLv || 1) >= 20) return;
+    if ((state.villageLv || 1) >= 15) return;
     state.villageXp = (state.villageXp || 0) + amt;
-    const need = (state.villageLv || 1) * 100;
+    const vlv = state.villageLv || 1;
+    const need = (D.VILLAGE_LEVEL_EXP && D.VILLAGE_LEVEL_EXP[Math.min(D.VILLAGE_LEVEL_EXP.length - 1, vlv)]) || (vlv * 100);
     if (state.villageXp >= need) {
       state.villageXp -= need;
-      state.villageLv = (state.villageLv || 1) + 1;
+      state.villageLv = vlv + 1;
       if (window.TNS_AUDIO) window.TNS_AUDIO.play('levelUp');
       showToast(`⭐ LEVEL DESA NAIK KE LV ${state.villageLv}! Kuota bangunan bertambah!`);
     }
   }
   function getEffectiveMaxCount(type) {
-    const def = D.BUILDINGS[type];
-    if (!def) return 1;
-    if (def.maxCount <= 1 || def.maxCount >= 9999) return def.maxCount;
-    const vlv = state?.villageLv || 1;
-    const frac = Math.min(1, 0.25 + ((vlv - 1) / 14) * 0.75);
-    return Math.max(1, Math.min(def.maxCount, Math.round(def.maxCount * frac)));
+    return D.getBuildingLimit(type, state?.villageLv || 1, !!state?.bossDefeated100);
   }
 
   // =========================================================
@@ -463,19 +469,10 @@
       }
     }
 
-    // Tick Building Upgrades (not instant!)
+    // Building upgrades are now strictly worker-driven (haul upNeeded -> hammer upgradeProg)!
+    // Safety migration for old saves that started upgrading before v2.5:
     state.buildings.forEach(b => {
-      if (b.upgrading) {
-        const upTime = getBuildTime(b.type, b.lv + 1);
-        b.upgradeProg = (b.upgradeProg || 0) + simDt / upTime;
-        if (b.upgradeProg >= 1) {
-          b.upgrading = false; b.upgradeProg = 0;
-          b.lv += 1; b.maxHp = 120 + b.lv * 45; b.hp = b.maxHp;
-          gainVillageXp(10 * b.lv);
-          if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
-          showToast(`⬆️ ${D.BUILDINGS[b.type].name} selesai di-upgrade ke Lv ${b.lv}!`);
-        }
-      }
+      if (b.upgrading && !b.upNeeded) { b.upNeeded = {}; b.upDelivered = {}; }
     });
 
     // Tick Craft Queue (not instant!)
@@ -490,12 +487,44 @@
       }
     }
 
+    updatePendingRecruit(simDt);
     updateAnimals(simDt);
     updateVillagers(simDt);
     updateMonsters(simDt);
     updateProjectiles(simDt);
     updateHUD();
     updateQuestBox();
+  }
+
+  function updatePendingRecruit(dt) {
+    const r = state.pendingRecruit;
+    if (!r) return;
+    const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 44, y: 58 };
+    const targetX = (bf.x + 2.4) * TILE;
+    const targetY = (bf.y + 1.8) * TILE;
+    // Migrate old save pendingRecruit missing world coords
+    if (typeof r.x !== 'number' || typeof r.y !== 'number') {
+      r.x = targetX; r.y = targetY; r.arrived = true;
+    }
+    const d = dist(r.x, r.y, targetX, targetY);
+    if (d > 6) {
+      r.arrived = false;
+      const spd = 34;
+      const ang = Math.atan2(targetY - r.y, targetX - r.x);
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      r.x += dx * Math.min(d, spd * dt);
+      r.y += dy * Math.min(d, spd * dt);
+      if (Math.abs(dx) > 0.15) r.facingX = dx >= 0 ? 1 : -1;
+      r.facingY = dy;
+    } else if (!r.arrived) {
+      r.arrived = true;
+      r.facingX = -1; r.facingY = 0.5;
+      if (!r.prompted) {
+        r.prompted = true;
+        showToast(`🏃 ${r.name} menunggu di dekat Api Unggun! Ketuk tanda ? untuk menerima/menolak.`);
+        if (window.TNS_AUDIO) window.TNS_AUDIO.play('click');
+      }
+    }
   }
 
   function getBuildTime(type, lv = 1) {
@@ -526,20 +555,29 @@
     // Wake up sheltered villagers
     state.villagers.forEach(v => { v.sheltered = false; });
 
-    // Silent AI Director: Day 2 guaranteed recruit (Opsi B); higher chance when struggling!
+    // Silent AI Director: Day 2 guaranteed recruit + boosted chance whenever villagers have died!
     const alive = state.villagers.filter(v => !v.dead).length;
-    const recruitChance = state.day === 2 ? 1.0 : (isVillageStruggling() ? 0.92 : 0.60);
+    const deadCount = state.villagers.filter(v => v.dead).length;
+    const recentDeath = state.lastDeathDay && (state.day - state.lastDeathDay) <= 3;
+    const lostBoost = recentDeath ? 0.35 : (deadCount > 0 ? Math.min(0.28, deadCount * 0.12) : 0);
+    const recruitChance = state.day === 2 ? 1.0 : Math.min(0.98, (isVillageStruggling() ? 0.90 : 0.60) + lostBoost);
     if (alive < getPopCap() && !state.pendingRecruit && Math.random() < recruitChance) {
       const gender = Math.random() < 0.5 ? 'M' : 'F';
       const pool = gender === 'M' ? D.MALE_NAMES : D.FEMALE_NAMES;
       const name = pool[Math.floor(Math.random() * pool.length)];
+      const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 44, y: 58 };
       state.pendingRecruit = {
         name, gender,
         str: 2 + Math.floor(Math.random() * 5),
         agi: 2 + Math.floor(Math.random() * 5),
-        int: 2 + Math.floor(Math.random() * 5)
+        int: 2 + Math.floor(Math.random() * 5),
+        x: Math.max(4 * TILE, (bf.x - 8) * TILE),
+        y: (bf.y + 4) * TILE,
+        arrived: false,
+        prompted: false,
+        facingX: 1, facingY: 0
       };
-      openRecruitModal();
+      showToast(`🏃 Seorang penyintas (${name}) sedang berjalan menuju Api Unggun!`);
     }
     state.maxDayReached = Math.max(state.maxDayReached || 1, state.day);
     if (state.day <= 2) state.weather = 'clear';
@@ -559,11 +597,12 @@
     if (!r) return;
     const alive = state.villagers.filter(v => !v.dead).length;
     openModal('🏃 Penyintas Baru Datang!', `<div class="card">
-      <div class="row"><strong>${r.gender === 'M' ? '👨' : '👩'} ${r.name}</strong><span class="tag">Meminta Bergabung</span></div>
+      <div class="row"><strong>${r.gender === 'M' ? '👨' : '👩'} ${r.name}</strong><span class="tag">Menunggu di Api Unggun</span></div>
       <div class="small" style="margin:6px 0;">Stat: <strong>STR ${r.str}</strong> • <strong>AGI ${r.agi}</strong> • <strong>INT ${r.int}</strong></div>
       <div class="small" style="margin:6px 0;">Kondisi Desa: 👥 Populasi <strong>${alive}/${getPopCap()}</strong> • 🍲 Makanan Matang <strong>${Math.floor(state.inv.food)}</strong></div>
+      <div class="small" style="margin:4px 0;opacity:0.75;">*Jika jendela tertutup, ketuk ${r.name} (tanda <strong>?</strong>) di dekat Api Unggun untuk membuka lagi.</div>
       <div class="row" style="margin-top:10px;">
-        <button class="btn btn-success" onclick="window._decideRecruit(true)">✅ Terima ke Desa</button>
+        <button class="btn btn-success" ${alive < getPopCap() ? '' : 'disabled'} onclick="window._decideRecruit(true)">✅ Terima ke Desa</button>
         <button class="btn btn-danger" onclick="window._decideRecruit(false)">❌ Tolak</button>
       </div>
     </div>`);
@@ -604,11 +643,16 @@
       }, 'Ya, Tolak', () => openRecruitModal());
       return;
     }
+    if (accept && r && state.villagers.filter(v => !v.dead).length >= getPopCap()) {
+      showToast('⚠️ Kapasitas hunian penuh! Bangun/upgrade Tenda atau Pondok dulu.');
+      return;
+    }
     state.pendingRecruit = null;
     closeModal();
     if (accept && r) {
-      const bf = state.buildings.find(b => b.type === 'bonfire') || { x: 44, y: 58 };
-      state.villagers.push(makeVillager(state.nextId++, r.name, r.gender, bf.x, bf.y + 3, { str: r.str, agi: r.agi, int: r.int }));
+      const spawnTx = typeof r.x === 'number' ? Math.floor(r.x / TILE) : ((state.buildings.find(b => b.type === 'bonfire')?.x) || 44);
+      const spawnTy = typeof r.y === 'number' ? Math.floor(r.y / TILE) : (((state.buildings.find(b => b.type === 'bonfire')?.y) || 58) + 3);
+      state.villagers.push(makeVillager(state.nextId++, r.name, r.gender, spawnTx, spawnTy, { str: r.str, agi: r.agi, int: r.int }));
       if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
       showToast(`🎉 ${r.name} resmi bergabung ke desa!`);
     }
@@ -878,19 +922,22 @@
         return;
       }
 
-      // Idle villagers: Gather/Haul materials to Blueprint, then Build!
-      if (!jobB && unbuilt.length > 0) {
-        const prioUnbuilt = unbuilt.filter(b => b.priorityBuild);
-        const tb = nearestBuilding(v, prioUnbuilt.length ? prioUnbuilt : unbuilt);
+      // Idle villagers: Gather/Haul materials to Blueprint OR Upgrading building, then Hammer!
+      const upgradingList = state.buildings.filter(b => b.built && b.upgrading);
+      const buildJobs = unbuilt.concat(upgradingList);
+      if (!jobB && buildJobs.length > 0) {
+        const prioJobs = buildJobs.filter(b => b.priorityBuild);
+        const tb = nearestBuilding(v, prioJobs.length ? prioJobs : buildJobs);
+        const isUp = !!tb.upgrading && tb.built;
         const tc = bCenter(tb);
         const [tbw, tbh] = getSize(tb.type);
         const buildReach = Math.max(32, Math.max(tbw, tbh) * TILE * 0.65);
         const bx = tc.x, by = tc.y;
-        const needed = tb.needed || {};
-        const delivered = tb.delivered || (tb.delivered = {});
+        const needed = isUp ? (tb.upNeeded || (tb.upNeeded = {})) : (tb.needed || {});
+        const delivered = isUp ? (tb.upDelivered || (tb.upDelivered = {})) : (tb.delivered || (tb.delivered = {}));
         const missingKey = Object.keys(needed).find(k => (delivered[k] || 0) < needed[k]);
 
-        // If carrying a resource -> deliver it to the Blueprint!
+        // If carrying a resource -> deliver it to the Blueprint / Upgrading building!
         if (v.carrying) {
           v.state = 'haul';
           if (dist(v.x, v.y, bx, by) > buildReach) {
@@ -908,10 +955,9 @@
           return;
         }
 
-        // If Blueprint still needs materials -> go get them!
+        // If still needs materials -> haul from Storage or chop Wood!
         if (missingKey) {
           v.state = 'haul';
-          // 1. Take from Village Storage if available
           if ((state.inv[missingKey] || 0) >= 1) {
             const stores = state.buildings.filter(b => b.built && (b.type === 'warehouse' || b.type === 'tent' || b.type === 'bonfire'));
             const store = nearestBuilding(v, stores);
@@ -929,7 +975,6 @@
             }
             return;
           }
-          // 2. Otherwise, for raw wood (bare hands!), walk to nearest Forest Tree and forage!
           if (missingKey === 'wood') {
             const trees = state.map.props.filter(p => p.kind === 'tree');
             let bestT = null, bestD = Infinity;
@@ -954,60 +999,70 @@
             }
           }
         } else {
-          // All materials delivered -> Hammer & Construct Blueprint!
+          // All materials delivered -> Hammer & Construct / Upgrade!
           v.state = 'build';
           if (dist(v.x, v.y, bx, by) > buildReach + 4) moveToward(v, bx, by, dt, { goalBldId: tb.id });
           else {
             const toolB = v.equip.main && D.ITEMS[v.equip.main]?.job === 'builder' ? (1 + D.ITEMS[v.equip.main].bonus) : 0.75;
-            const tutBoost = !state.namedAfterTutorial ? 2.4 : 1.0;
-            tb.buildProg += (0.16 + v.str * 0.015) * toolB * tutBoost * dt;
             v.energy = Math.max(0, v.energy - 2 * dt);
             gainXp(v, 3 * dt);
-            if (!tb.built && tb.buildProg >= 1) {
-              tb.buildProg = 1; tb.built = true; tb.priorityBuild = false;
-              // Gently push any villager standing inside the new building footprint to an adjacent free tile!
-              const [bw, bh] = getSize(tb.type);
-              if (tb.type !== 'road' && tb.type !== 'bridge_river' && tb.type !== 'bridge_cliff') {
-                state.villagers.forEach(vl => {
-                  const vtx = Math.floor(vl.x / TILE), vty = Math.floor(vl.y / TILE);
-                  if (vtx >= tb.x && vtx < tb.x + bw && vty >= tb.y && vty < tb.y + bh) {
-                    const exitPts = [];
-                    for (let ex = tb.x - 1; ex <= tb.x + bw; ex++) {
-                      for (let ey = tb.y - 1; ey <= tb.y + bh; ey++) {
-                        if (ex >= tb.x && ex < tb.x + bw && ey >= tb.y && ey < tb.y + bh) continue;
-                        if (isTileWalkable(ex, ey)) exitPts.push({ x: (ex + 0.5) * TILE, y: (ey + 0.5) * TILE });
+            if (isUp) {
+              const upTime = Math.max(4, getBuildTime(tb.type, tb.lv + 1) * 0.75);
+              tb.upgradeProg = (tb.upgradeProg || 0) + ((0.85 + v.str * 0.08) * toolB * dt) / upTime;
+              if (tb.upgradeProg >= 1) {
+                tb.upgrading = false; tb.upgradeProg = 0; tb.upNeeded = null; tb.upDelivered = null; tb.priorityBuild = false;
+                tb.lv += 1; tb.maxHp = 120 + tb.lv * 45; tb.hp = tb.maxHp;
+                gainVillageXp(10 * tb.lv);
+                if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
+                showToast(`⬆️ ${D.BUILDINGS[tb.type].name} selesai di-upgrade ke Lv ${tb.lv}!`);
+              }
+            } else {
+              const tutBoost = !state.namedAfterTutorial ? 2.4 : 1.0;
+              tb.buildProg += (0.16 + v.str * 0.015) * toolB * tutBoost * dt;
+              if (!tb.built && tb.buildProg >= 1) {
+                tb.buildProg = 1; tb.built = true; tb.priorityBuild = false;
+                const [bw, bh] = getSize(tb.type);
+                if (tb.type !== 'road' && tb.type !== 'bridge_river' && tb.type !== 'bridge_cliff') {
+                  state.villagers.forEach(vl => {
+                    const vtx = Math.floor(vl.x / TILE), vty = Math.floor(vl.y / TILE);
+                    if (vtx >= tb.x && vtx < tb.x + bw && vty >= tb.y && vty < tb.y + bh) {
+                      const exitPts = [];
+                      for (let ex = tb.x - 1; ex <= tb.x + bw; ex++) {
+                        for (let ey = tb.y - 1; ey <= tb.y + bh; ey++) {
+                          if (ex >= tb.x && ex < tb.x + bw && ey >= tb.y && ey < tb.y + bh) continue;
+                          if (isTileWalkable(ex, ey)) exitPts.push({ x: (ex + 0.5) * TILE, y: (ey + 0.5) * TILE });
+                        }
+                      }
+                      if (exitPts.length) {
+                        exitPts.sort((a, b2) => dist(vl.x, vl.y, a.x, a.y) - dist(vl.x, vl.y, b2.x, b2.y));
+                        vl.x = exitPts[0].x; vl.y = exitPts[0].y; vl._path = null;
                       }
                     }
-                    if (exitPts.length) {
-                      exitPts.sort((a, b2) => dist(vl.x, vl.y, a.x, a.y) - dist(vl.x, vl.y, b2.x, b2.y));
-                      vl.x = exitPts[0].x; vl.y = exitPts[0].y; vl._path = null;
-                    }
-                  }
-                });
-              }
-              if (tb.type === 'bridge_river') {
-                state.unlockedZones.river_east = true;
-                gainVillageXp(80);
-                if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
-                showToast('🌉 Jembatan Sungai selesai! Wilayah Seberang Sungai TERBUKA!');
-              } else if (tb.type === 'bridge_cliff') {
-                gainVillageXp(80);
-                if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
-                if (tb.y <= 24) {
-                  state.unlockedZones.north_cliff = true;
-                  // Clear forest trees & boulders in front of the cliff bridge mouth to form a clean trail!
-                  state.map.props = state.map.props.filter(p =>
-                    !(p.x >= tb.x - 1 && p.x <= tb.x + bw && p.y >= 20 && p.y <= 25)
-                  );
-                  showToast('⛰️ Jalur Tebing selesai! Dataran Tinggi Utara & jalan hutan TERBUKA!');
-                } else {
-                  state.unlockedZones.south_peninsula = true;
-                  showToast('🏝️ Jembatan Selat selesai! Semenanjung Kuno TERBUKA!');
+                  });
                 }
-              } else {
-                gainVillageXp(tb.type === 'road' || tb.type === 'wall' ? 5 : 25);
-                if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
-                showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
+                if (tb.type === 'bridge_river') {
+                  state.unlockedZones.river_east = true;
+                  gainVillageXp(80);
+                  if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
+                  showToast('🌉 Jembatan Sungai selesai! Wilayah Seberang Sungai TERBUKA!');
+                } else if (tb.type === 'bridge_cliff') {
+                  gainVillageXp(80);
+                  if (window.TNS_AUDIO) window.TNS_AUDIO.play('unlock');
+                  if (tb.y <= 24) {
+                    state.unlockedZones.north_cliff = true;
+                    state.map.props = state.map.props.filter(p =>
+                      !(p.x >= tb.x - 1 && p.x <= tb.x + bw && p.y >= 20 && p.y <= 25)
+                    );
+                    showToast('⛰️ Jalur Tebing selesai! Dataran Tinggi Utara & jalan hutan TERBUKA!');
+                  } else {
+                    state.unlockedZones.south_peninsula = true;
+                    showToast('🏝️ Jembatan Selat selesai! Semenanjung Kuno TERBUKA!');
+                  }
+                } else {
+                  gainVillageXp(tb.type === 'road' || tb.type === 'wall' ? 5 : 25);
+                  if (window.TNS_AUDIO) window.TNS_AUDIO.play('buildDone');
+                  showToast(`✅ ${D.BUILDINGS[tb.type].name} selesai dibangun!`);
+                }
               }
             }
           }
@@ -1314,6 +1369,7 @@
         if (target.hp <= 0) {
           if (D.DIFFICULTIES[state.difficulty].permadeath) {
             target.dead = true;
+            state.lastDeathDay = state.day;
             showToast(`💀 ${target.name} gugur dalam pertempuran!`);
           } else {
             target.hp = 20; target.energy = 0; target.state = 'rest';
@@ -1471,8 +1527,11 @@
       v._path.shift();
     } else {
       const ang = Math.atan2(wp.y - v.y, wp.x - v.x);
-      const nx = v.x + Math.cos(ang) * spd * dt;
-      const ny = v.y + Math.sin(ang) * spd * dt;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      if (Math.abs(dx) > 0.14) v.facingX = dx >= 0 ? 1 : -1;
+      v.facingY = dy;
+      const nx = v.x + dx * spd * dt;
+      const ny = v.y + dy * spd * dt;
       const curTx = Math.floor(v.x / TILE), curTy = Math.floor(v.y / TILE);
       const nextTx = Math.floor(nx / TILE), nextTy = Math.floor(ny / TILE);
       const ignoreNow = allowFallback && !isFlying && v._phaseTimer > 0;
@@ -1689,6 +1748,12 @@
     const clearBtn = document.getElementById('clearPropBtn');
     clearBtn.style.display = 'none';
     window._selectedProp = null;
+
+    // Click Waiting Recruit Survivor NPC near Bonfire (with golden ? badge!)
+    if (state.pendingRecruit && typeof state.pendingRecruit.x === 'number' && dist(w.x, w.y, state.pendingRecruit.x, state.pendingRecruit.y) < 22) {
+      openRecruitModal();
+      return;
+    }
 
     // Click Villager
     const clickedV = state.villagers.find(v => !v.dead && !v.sheltered && dist(w.x, w.y, v.x, v.y) < 18);
@@ -2010,7 +2075,7 @@
   // ZONE UNLOCK MODAL
   function openZoneModal(zid) {
     const z = D.ZONES[zid];
-    const costStr = Object.entries(z.cost).map(([k, v]) => `${D.RESOURCES[k].ico} ${v} ${D.RESOURCES[k].name}`).join(', ');
+    const costStr = Object.entries(z.cost).map(([k, v]) => `${resIco(k)} ${v} ${D.RESOURCES[k].name}`).join(', ');
     const ok = canAfford(z.cost);
     openModal(`${z.ico} ${z.name}`, `<div class="card">
       <p class="small">${z.desc}</p>
@@ -2040,7 +2105,7 @@
       const qty = Math.floor(state.inv[k] || 0);
       if (qty <= 0 && !['wood','stone','food','plank','brick','iron'].includes(k)) return;
       html += `<div class="card row">
-        <div><strong>${info.ico} ${info.name}</strong> <span class="tag">${qty}</span></div>
+        <div><strong>${resIco(k)} ${info.name}</strong> <span class="tag">${qty}</span></div>
         <div class="row">
           <button class="btn btn-danger" ${qty <= 0 ? 'disabled' : ''} onclick="window._askDiscard('${k}')">Buang</button>
         </div>
@@ -2053,7 +2118,7 @@
     if (qty <= 0) return;
     const info = D.RESOURCES[k];
     const defVal = Math.min(10, qty);
-    openModal(`🗑️ Buang ${info.ico} ${info.name}`, `<div class="card">
+    openModal(`🗑️ Buang ${resIco(k)} ${info.name}`, `<div class="card">
       <div class="small" style="margin-bottom:8px;">Stok tersedia: <strong>${qty}</strong>. Pilih jumlah yang ingin dibuang:</div>
       <div class="row" style="gap:8px;align-items:center;justify-content:center;margin-bottom:10px;">
         <button class="btn btn-sec" onclick="window._stepDisc(-1,${qty})">−</button>
@@ -2078,12 +2143,60 @@
     const val = Math.max(1, Math.min(maxQ, parseInt(document.getElementById('discQtyInput')?.value, 10) || 0));
     const info = D.RESOURCES[k];
     if (val <= 0 || maxQ <= 0) return;
-    openConfirmModal('⚠️ Konfirmasi Buang', `Yakin membuang <strong>${val} ${info.ico} ${info.name}</strong>? Barang yang dibuang tidak dapat dikembalikan.`, () => {
+    openConfirmModal('⚠️ Konfirmasi Buang', `Yakin membuang <strong>${val} ${resIco(k)} ${info.name}</strong>? Barang yang dibuang tidak dapat dikembalikan.`, () => {
       state.inv[k] = Math.max(0, (state.inv[k] || 0) - val);
       showToast(`🗑️ Membuang ${val} ${info.name}.`);
       openBagModal();
     }, 'Ya, Buang', () => openBagModal());
   };
+
+  // Upgrade Benefits Preview (shows exact before -> after stats!)
+  function getUpgradePreview(b) {
+    const def = D.BUILDINGS[b.type];
+    const nextLv = b.lv + 1;
+    const lines = [`HP Bangunan: ${b.maxHp} → ${120 + nextLv * 45}`];
+    if (b.type === 'tent') {
+      lines.push(`Penyimpanan: +${40 + b.lv * 25} → +${40 + nextLv * 25}`);
+      lines.push(`Hunian: ${1 + b.lv} → ${1 + nextLv} warga`);
+    } else if (b.type === 'hut') {
+      lines.push(`Hunian: ${2 + b.lv * 2} → ${2 + nextLv * 2} warga`);
+      lines.push(`Pemulihan HP/Energi: +${8 + b.lv * 5}/dtk → +${8 + nextLv * 5}/dtk`);
+    } else if (b.type === 'warehouse') {
+      lines.push(`Penyimpanan: +${b.lv * 150} → +${nextLv * 150}`);
+    } else if (b.type === 'woodcutter') {
+      lines.push(`Penyimpanan: +${b.lv * 25} → +${nextLv * 25}`);
+    } else if (b.type === 'road') {
+      const spds = [0, 15, 30, 45, 65, 85];
+      lines.push(`Kecepatan jalan: +${spds[b.lv] || 85}% → +${spds[nextLv] || 85}%`);
+    } else if (b.type === 'bonfire') {
+      lines.push(`Penjaga: ${1 + b.lv} → ${1 + nextLv}`);
+      lines.push(`Radius cahaya malam bertambah`);
+    } else if (b.type === 'wall') {
+      lines.push(nextLv === 5 ? `Upgrade visual: Benteng Batu Bata` : (nextLv === 8 ? `Upgrade visual: Benteng Meteor` : `Ketahanan tembok meningkat`));
+    } else if (b.type === 'cookhouse') {
+      const mNow = 1 + Math.floor((b.lv - 1) / 2), mNxt = 1 + Math.floor((nextLv - 1) / 2);
+      if (mNxt > mNow) lines.push(`Hasil Daging/Ikan: ${mNow} → ${mNxt} makanan`);
+      if (nextLv === 4) lines.push(`Hasil Tepung: 2 → 3 • Gandum: 1 → 2`);
+    } else if (b.type === 'mine') {
+      if (nextLv === 3) lines.push(`Membuka galian: Bijih Besi`);
+      if (nextLv === 5) lines.push(`Membuka galian: Serpihan Meteor`);
+    } else if (b.type === 'smelter' && nextLv === 4) {
+      lines.push(`Membuka leburan: Baja`);
+    } else if (b.type === 'apothecary' && nextLv === 3) {
+      lines.push(`Membuka racikan: Botol Racun`);
+    } else if (b.type === 'trade_port') {
+      lines.push(`Pendapatan koin: ${5 * b.lv} → ${5 * nextLv}/siklus`);
+    } else if (b.type === 'infirmary') {
+      lines.push(`Pemulihan pasien: +${16 + b.lv * 6}/dtk → +${16 + nextLv * 6}/dtk`);
+    }
+    if (def.workers > 0 && b.type !== 'bonfire') {
+      const wNow = def.workers + Math.floor((b.lv - 1) / 2);
+      const wNxt = def.workers + Math.floor((nextLv - 1) / 2);
+      if (wNxt > wNow) lines.push(`Jumlah pekerja: ${wNow} → ${wNxt}`);
+      lines.push(`Kecepatan & hasil produksi meningkat`);
+    }
+    return lines;
+  }
 
   // BUILD MODAL (Only show unlocked buildings; locked to tutorial step during Steps 1-4!)
   function openBuildModal() {
@@ -2094,7 +2207,7 @@
       if (!isBuildingUnlocked(type)) return; // Hide locked buildings!
       const count = state.buildings.filter(b => b.type === type).length;
       const cost = getCostForLevel(type, 1);
-      const costStr = def.coinCost ? `🪙 ${def.coinCost}` : Object.entries(cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
+      const costStr = def.coinCost ? `🪙 ${def.coinCost}` : Object.entries(cost).map(([k, v]) => `${resIco(k)}${v}`).join(' ');
       const effMax = getEffectiveMaxCount(type);
       const capStr = effMax >= 9999 ? '∞' : `${count}/${effMax}`;
       const tutAllowed = !reqTut || type === reqTut;
@@ -2120,13 +2233,34 @@
     const def = D.BUILDINGS[b.type];
     const diff = D.DIFFICULTIES[state.difficulty];
     const nextCost = b.lv < def.maxLv ? getCostForLevel(b.type, b.lv + 1) : null;
-    const nextStr = nextCost ? Object.entries(nextCost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ') : 'MAX';
+    const nextStr = nextCost ? Object.entries(nextCost).map(([k, v]) => `${resIco(k)}${v}`).join(' ') : 'MAX';
+    let upBox = '';
+    if (b.upgrading) {
+      const upNeed = b.upNeeded || {};
+      const upDel = b.upDelivered || {};
+      const matLines = Object.entries(upNeed).map(([k, v]) => `${resIco(k)} ${Math.min(v, upDel[k] || 0)}/${v}`).join(' • ');
+      const allDel = Object.keys(upNeed).every(k => (upDel[k] || 0) >= upNeed[k]);
+      upBox = `<div class="card" style="background:rgba(15,23,42,0.55);border-color:rgba(245,158,11,0.45);margin-top:8px;">
+        <div class="row"><strong style="font-size:12px;">🔨 Upgrade ke Lv ${b.lv + 1} (${allDel ? Math.round((b.upgradeProg || 0) * 100) + '%' : 'Antar Material'})</strong>
+          <button class="btn btn-sec" onclick="window._cancelUp(${b.id})">Batal</button></div>
+        <div class="small" style="margin-top:4px;">${matLines || 'Menunggu pekerja menyelesaikan upgrade...'}</div>
+        <div class="bar-wrap" style="margin-top:5px;"><div class="bar-fill" style="width:${allDel ? Math.round((b.upgradeProg || 0) * 100) : 0}%;background:#f59e0b;"></div></div>
+      </div>`;
+    } else if (nextCost && b.built) {
+      const perks = getUpgradePreview(b);
+      upBox = `<div class="card" style="background:rgba(15,23,42,0.45);border-color:rgba(56,189,248,0.3);margin-top:8px;">
+        <div class="small" style="color:#7dd3fc;font-weight:700;margin-bottom:3px;">⬆️ Keuntungan Lv ${b.lv} → Lv ${b.lv + 1}:</div>
+        <div class="small" style="line-height:1.45;">${perks.map(p => `• ${p}`).join('<br>')}</div>
+        <div class="small" style="margin-top:4px;opacity:0.75;">Pekerja bebas akan mengantar material (${nextStr}) & mengerjakan upgrade.</div>
+      </div>`;
+    }
     let html = `<div class="card">
       <div class="row"><strong>${def.ico} ${def.name} (Lv ${b.lv})</strong><span class="tag">HP ${Math.ceil(b.hp)}/${b.maxHp}</span></div>
       <p class="small" style="margin:5px 0;">${def.desc}</p>
+      ${upBox}
       <div class="row" style="margin-top:8px;">
-        ${nextCost ? `<button class="btn" ${canAfford(nextCost) && b.built ? '' : 'disabled'} onclick="window._upBld(${b.id})">Upgrade (${nextStr})</button>` : `<span class="tag">Level Maksimal</span>`}
-        ${!b.built ? `<button class="btn btn-success" onclick="window._prioBuild(${b.id})">${b.priorityBuild ? '⭐ Prioritas Aktif' : '⭐ Prioritas Pembuatan'}</button>` : ''}
+        ${nextCost && !b.upgrading ? `<button class="btn" ${b.built ? '' : 'disabled'} onclick="window._upBld(${b.id})">Upgrade (${nextStr})</button>` : (!nextCost ? `<span class="tag">Level Maksimal</span>` : '')}
+        ${!b.built || b.upgrading ? `<button class="btn btn-success" onclick="window._prioBuild(${b.id})">${b.priorityBuild ? '⭐ Prioritas Aktif' : '⭐ Prioritas Pekerja'}</button>` : ''}
         ${b.type === 'bonfire' && b.built ? `<button class="btn btn-sec" onclick="window._startRally()">🚩 Bendera Rally</button>` : ''}
         ${b.type === 'wall' && b.built && b.hp < b.maxHp ? `<button class="btn btn-success" onclick="window._prioRepairWalls()">🔧 Prioritas Perbaikan (Semua Dinding)</button>` : ''}
         ${state.bossDefeated100 ? `<button class="btn btn-sec" onclick="window._relocBld(${b.id})">Pindahkan</button>` : ''}
@@ -2189,15 +2323,31 @@
   };
   window._upBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
-    if (!b || b.upgrading) return;
+    if (!b || !b.built || b.upgrading) return;
     const cost = getCostForLevel(b.type, b.lv + 1);
-    if (!canAfford(cost)) { if (window.TNS_AUDIO) window.TNS_AUDIO.play('error'); return; }
-    payCost(cost);
-    b.upgrading = true; b.upgradeProg = 0;
-    for (const [k, v] of Object.entries(cost)) b.spent[k] = (b.spent[k] || 0) + v;
+    b.upgrading = true;
+    b.upgradeProg = 0;
+    b.upNeeded = { ...cost };
+    b.upDelivered = {};
     if (window.TNS_AUDIO) window.TNS_AUDIO.play('upgrade');
-    showToast(`🔨 Memulai upgrade ${D.BUILDINGS[b.type].name} ke Lv ${b.lv + 1}...`);
-    closeModal();
+    showToast(`🔨 Upgrade ${D.BUILDINGS[b.type].name} dijadwalkan! Pekerja akan mengantar material.`);
+    openBuildingModal(bid);
+  };
+  window._cancelUp = (bid) => {
+    const b = state.buildings.find(x => x.id === bid);
+    if (!b || !b.upgrading) return;
+    // Refund any delivered upgrade materials back to Village Storage!
+    if (b.upDelivered) {
+      for (const [k, v] of Object.entries(b.upDelivered)) {
+        if (v > 0) {
+          addResource(k, v);
+          if (b.spent && b.spent[k]) b.spent[k] = Math.max(0, b.spent[k] - v);
+        }
+      }
+    }
+    b.upgrading = false; b.upgradeProg = 0; b.upNeeded = null; b.upDelivered = null; b.priorityBuild = false;
+    showToast(`Upgrade ${D.BUILDINGS[b.type].name} dibatalkan (material yang sudah diantar dikembalikan).`);
+    openBuildingModal(bid);
   };
   window._delBld = (bid) => {
     const b = state.buildings.find(x => x.id === bid);
@@ -2347,7 +2497,7 @@
     let html = `<div class="grid-2">`;
     Object.entries(D.ITEMS).forEach(([ik, it]) => {
       const unlocked = hasBuilt(it.reqBld);
-      const costStr = Object.entries(it.cost).map(([k, v]) => `${D.RESOURCES[k].ico}${v}`).join(' ');
+      const costStr = Object.entries(it.cost).map(([k, v]) => `${resIco(k)}${v}`).join(' ');
       const ok = unlocked && canAfford(it.cost);
       html += `<div class="card ${unlocked ? '' : 'locked'}">
         <div class="row"><strong>${it.ico} ${it.name}</strong><span class="tag">Stok: ${state.eqStock[ik]||0}</span></div>

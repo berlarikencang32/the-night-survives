@@ -40,6 +40,12 @@ window.TNS_RENDER = (() => {
   loadAsset('blacksmith', 'assets/spr_bld_blacksmith.webp');
   loadAsset('windmill', 'assets/spr_bld_windmill.webp');
   loadAsset('trade_port', 'assets/spr_bld_trade_port.webp');
+  // 5 hand-painted wild animal sprites
+  loadAsset('ani_chicken', 'assets/spr_ani_chicken.webp');
+  loadAsset('ani_rabbit', 'assets/spr_ani_rabbit.webp');
+  loadAsset('ani_sheep', 'assets/spr_ani_sheep.webp');
+  loadAsset('ani_deer', 'assets/spr_ani_deer.webp');
+  loadAsset('ani_buffalo', 'assets/spr_ani_buffalo.webp');
 
   function getSize(type, D) {
     return (D.FOOTPRINTS && D.FOOTPRINTS[type]) || [2, 2];
@@ -612,7 +618,13 @@ window.TNS_RENDER = (() => {
           ctx.translate(a.x, sy);
           if (a.facing && a.facing < 0) ctx.scale(-1, 1);
 
-          if (a.kind === 'buffalo') {
+          const aSpr = ASSETS['ani_' + a.kind];
+          if (aSpr) {
+            const targetH = a.kind === 'buffalo' ? 30 : (a.kind === 'deer' ? 31 : (a.kind === 'sheep' ? 23 : (a.kind === 'rabbit' ? 16 : 15)));
+            const dw = targetH * (aSpr.width / Math.max(1, aSpr.height));
+            if (isGrazing) ctx.rotate(0.14);
+            ctx.drawImage(aSpr, -dw / 2, -targetH + 5 - hop + grazeBob * 0.4, dw, targetH);
+          } else if (a.kind === 'buffalo') {
             // Heavy dark horned buffalo
             ctx.fillStyle = '#2d2624';
             ctx.fillRect(-9, 0 - hop * 0.25, 3, 6); ctx.fillRect(5, 0 - hop * 0.25, 3, 6);
@@ -693,6 +705,42 @@ window.TNS_RENDER = (() => {
       if (v.dead || v.sheltered || !inView(v.x, v.y)) return;
       drawList.push({ sortY: v.y, fn: () => drawChibiVillager(ctx, v, v.x, v.y * Y_SCALE, nowSec, D, isCheering) });
     });
+
+    // Waiting Recruit Survivor NPC near Bonfire (with tappable golden ? badge!)
+    if (state.pendingRecruit && typeof state.pendingRecruit.x === 'number' && inView(state.pendingRecruit.x, state.pendingRecruit.y)) {
+      const r = state.pendingRecruit;
+      const fakeV = {
+        id: 9000 + ((r.name.charCodeAt(0) || 1) % 37),
+        name: r.name,
+        gender: r.gender,
+        state: r.arrived ? 'idle' : 'walk',
+        facingX: r.facingX || 1,
+        facingY: r.facingY || 1,
+        equip: {},
+        carrying: null,
+        statPts: 0
+      };
+      drawList.push({
+        sortY: r.y,
+        fn: () => {
+          const sy = r.y * Y_SCALE;
+          drawChibiVillager(ctx, fakeV, r.x, sy, nowSec, D, false);
+          const bob = Math.sin(nowSec * 5.2) * 2.5;
+          // Pulsing amber halo ring on ground
+          ctx.save();
+          ctx.strokeStyle = `rgba(251, 191, 36, ${(0.35 + Math.sin(nowSec * 4) * 0.2).toFixed(2)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.ellipse(r.x, sy + 4.5, 9.5, 3.8, 0, 0, Math.PI * 2); ctx.stroke();
+          // Golden ? speech badge above head
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath(); ctx.arc(r.x, sy - 30 + bob, 7.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 1.3; ctx.stroke();
+          ctx.fillStyle = '#0f172a'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('?', r.x, sy - 29.6 + bob);
+          ctx.restore();
+        }
+      });
+    }
 
     // Monsters & Bosses (Distinct silhouettes: ears/wings/legs/tusks/horns!)
     state.monsters.forEach(m => {
@@ -1048,6 +1096,33 @@ window.TNS_RENDER = (() => {
       ctx.fillRect(bx + 4, by - 9, (bw - 8) * (matPct < 1 ? matPct : b.buildProg), 5);
       ctx.restore();
       return;
+    }
+
+    // Visual Level Progression — Foundation Pad (subtle, natural, never ugly!)
+    const skipPad = b.type === 'road' || b.type === 'wall' || b.type === 'bridge_river' || b.type === 'bridge_cliff' || b.type === 'fishing_dock' || b.type === 'trade_port' || b.type === 'decor_lantern' || b.type === 'decor_statue' || b.type === 'bonfire' || b.type === 'mine';
+    if (!skipPad && b.lv >= 2) {
+      ctx.save();
+      if (b.lv >= 4) {
+        // Lv 4+: dressed stone courtyard terrace with subtle corner bollards
+        ctx.fillStyle = 'rgba(124, 128, 122, 0.56)';
+        ctx.strokeStyle = 'rgba(72, 74, 70, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(bx + 2, by + 4, bw - 4, hVisual - 4, 6); ctx.fill(); ctx.stroke();
+        // Faint stone flagstone seams
+        ctx.strokeStyle = 'rgba(54, 56, 52, 0.25)'; ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(cx - bw * 0.16, by + 5); ctx.lineTo(cx - bw * 0.16, by + hVisual - 1);
+        ctx.moveTo(cx + bw * 0.16, by + 5); ctx.lineTo(cx + bw * 0.16, by + hVisual - 1);
+        ctx.moveTo(bx + 3, cy + 2); ctx.lineTo(bx + bw - 3, cy + 2);
+        ctx.stroke();
+      } else {
+        // Lv 2-3: packed cobblestone-earth rim
+        ctx.fillStyle = 'rgba(116, 102, 82, 0.42)';
+        ctx.strokeStyle = 'rgba(84, 72, 54, 0.38)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath(); ctx.ellipse(cx, cy + hVisual * 0.22, bw * 0.47, hVisual * 0.32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Ground shadow
@@ -1492,9 +1567,43 @@ window.TNS_RENDER = (() => {
         ctx.fillText('★', bx + bw - 7, by - 4.1);
       }
     }
+    // Visual Level Progression — Banner Pennant & Brass Corner Lantern (subtle, distinct per tier!)
+    if (!skipPad && b.built && b.lv >= 2) {
+      const fx = bx + bw - 8;
+      const fy = by + hVisual * 0.68;
+      const wave = Math.sin(nowSec * 4.2 + b.id) * 1.4;
+      // Timber/iron flagpole beside entrance corner
+      ctx.strokeStyle = b.lv >= 4 ? '#cbd5e1' : '#5c3c24';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(fx, fy + 2); ctx.lineTo(fx, fy - 16); ctx.stroke();
+      // Tiered pennant color: Lv 2-3 slate-blue, Lv 4-5 crimson + gold trim, Lv 6+ royal gold
+      ctx.fillStyle = b.lv >= 6 ? '#f59e0b' : (b.lv >= 4 ? '#b91c1c' : '#3b82f6');
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - 16);
+      ctx.lineTo(fx + 8.5, fy - 13 + wave);
+      ctx.lineTo(fx, fy - 9.5);
+      ctx.closePath(); ctx.fill();
+      if (b.lv >= 4) {
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 0.8; ctx.stroke();
+        // Warm brass post lantern on left front corner
+        const lx = bx + 7, ly = by + hVisual * 0.70;
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(lx, ly + 2); ctx.lineTo(lx, ly - 10); ctx.stroke();
+        const glow = Math.sin(nowSec * 6 + b.id) * 0.6;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.34)';
+        ctx.beginPath(); ctx.arc(lx, ly - 11, 5.2 + glow, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(lx, ly - 11, 1.9, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
     if (b.upgrading) {
+      let totNeed = 0, totDel = 0;
+      if (b.upNeeded) for (const [k, v] of Object.entries(b.upNeeded)) { totNeed += v; totDel += Math.min(v, (b.upDelivered && b.upDelivered[k]) || 0); }
+      const matPct = totNeed > 0 ? totDel / totNeed : 1;
       ctx.fillStyle = '#0f172a'; ctx.fillRect(bx + 4, by - 16, bw - 8, 5);
-      ctx.fillStyle = '#f59e0b'; ctx.fillRect(bx + 4, by - 16, (bw - 8) * Math.min(1, b.upgradeProg || 0), 5);
+      ctx.fillStyle = matPct < 1 ? '#38bdf8' : '#f59e0b';
+      ctx.fillRect(bx + 4, by - 16, (bw - 8) * (matPct < 1 ? matPct : Math.min(1, b.upgradeProg || 0)), 5);
     }
   }
 
@@ -1508,12 +1617,59 @@ window.TNS_RENDER = (() => {
     return s - Math.floor(s);
   }
 
+  function drawMiniResIcon(ctx, key, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (key === 'plank') {
+      // Stacked sawn wooden planks with grain lines
+      ctx.fillStyle = '#c4955e'; ctx.strokeStyle = '#5c3c20'; ctx.lineWidth = 0.8;
+      ctx.fillRect(-5.5, -3.5, 11, 3.2); ctx.strokeRect(-5.5, -3.5, 11, 3.2);
+      ctx.fillStyle = '#a87846';
+      ctx.fillRect(-4.5, -0.3, 11, 3.2); ctx.strokeRect(-4.5, -0.3, 11, 3.2);
+      ctx.restore(); return true;
+    }
+    if (key === 'leather_raw') {
+      // Stretched raw animal hide
+      ctx.fillStyle = '#b98b5b'; ctx.strokeStyle = '#5c3c20'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(4, -4); ctx.lineTo(5, 0); ctx.lineTo(3.5, 4); ctx.lineTo(-3.5, 4); ctx.lineTo(-5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore(); return true;
+    }
+    if (key === 'leather') {
+      // Folded rich tanned leather sheet
+      ctx.fillStyle = '#7c4524'; ctx.strokeStyle = '#3b1e0d'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.roundRect(-5, -3.2, 10, 6.4, 1.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#9a5830'; ctx.fillRect(-4, -2.2, 8, 2.2);
+      ctx.restore(); return true;
+    }
+    if (key === 'wool') {
+      // Fluffy raw white wool tuft
+      ctx.fillStyle = '#f5f2eb'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(-2.5, 0.5, 3, 0, Math.PI * 2);
+      ctx.arc(2.5, 0.5, 3, 0, Math.PI * 2);
+      ctx.arc(0, -1.8, 3.3, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.restore(); return true;
+    }
+    if (key === 'cloth') {
+      // Folded woven cloth roll
+      ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.roundRect(-5, -3, 10, 6, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(-4.2, -1.2, 8.4, 2.4);
+      ctx.restore(); return true;
+    }
+    ctx.restore();
+    return false;
+  }
+
   function drawChibiVillager(ctx, v, vx, vy, nowSec, D, isCheering = false) {
     const moving = v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight' || v.state === 'walk' || v.state === 'flee' || v.state === 'guard' || v.state === 'move';
     const working = v.state === 'work' || v.state === 'build' || v.state === 'haul' || v.state === 'fight';
     const cheerHop = isCheering ? -Math.abs(Math.sin(nowSec * 9 + v.id)) * 6.5 : 0;
     const stride = moving ? Math.sin(nowSec * 12 + v.id * 1.7) : 0;
     const bob = (working ? Math.abs(stride) * -1.4 : (moving ? Math.abs(stride) * -0.9 : 0)) + cheerHop;
+    const dirX = v.facingX && v.facingX < 0 ? -1 : 1;
+    const facingBack = !isCheering && v.state !== 'fight' && (v.facingY || 0) < -0.58;
 
     // Deterministic per-villager appearance (lightweight, zero save bloat)
     const hairCol = HAIR_COLORS[Math.floor(vHash(v.id, 1) * HAIR_COLORS.length)];
@@ -1527,19 +1683,26 @@ window.TNS_RENDER = (() => {
     ctx.fillStyle = 'rgba(18, 22, 14, 0.30)';
     ctx.beginPath(); ctx.ellipse(vx, vy + 4.5, 5.8, 2.2, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Small leather backpack behind torso
-    ctx.fillStyle = '#6b4728';
-    ctx.beginPath(); ctx.roundRect(vx - 5.2, vy - 10.2 + bob, 2.5, 6.2, 1); ctx.fill();
+    // Flip sprite locally for left/right movement direction (zero extra image memory!)
+    ctx.save();
+    ctx.translate(vx, vy);
+    ctx.scale(dirX, 1);
+
+    // Small leather backpack behind torso (when facing side/front)
+    if (!facingBack) {
+      ctx.fillStyle = '#6b4728';
+      ctx.beginPath(); ctx.roundRect(-5.2, -10.2 + bob, 2.5, 6.2, 1); ctx.fill();
+    }
 
     // Slim animated legs & boots
     const lOff = stride * 1.8;
     const rOff = -stride * 1.8;
     ctx.fillStyle = pantsCol;
-    ctx.fillRect(vx - 3.0, vy - 2.0 + bob * 0.4 + lOff * 0.35, 2.3, 4.6);
-    ctx.fillRect(vx + 0.7, vy - 2.0 + bob * 0.4 + rOff * 0.35, 2.3, 4.6);
+    ctx.fillRect(-3.0, -2.0 + bob * 0.4 + lOff * 0.35, 2.3, 4.6);
+    ctx.fillRect(0.7, -2.0 + bob * 0.4 + rOff * 0.35, 2.3, 4.6);
     ctx.fillStyle = '#2d2117';
-    ctx.fillRect(vx - 3.2, vy + 2.2 + bob * 0.25 + lOff * 0.35, 2.7, 2.1);
-    ctx.fillRect(vx + 0.6, vy + 2.2 + bob * 0.25 + rOff * 0.35, 2.7, 2.1);
+    ctx.fillRect(-3.2, 2.2 + bob * 0.25 + lOff * 0.35, 2.7, 2.1);
+    ctx.fillRect(0.6, 2.2 + bob * 0.25 + rOff * 0.35, 2.7, 2.1);
 
     // Back arm (raised when cheering)
     const armSwing = isCheering ? -6.0 : -stride * 2.1;
@@ -1547,99 +1710,136 @@ window.TNS_RENDER = (() => {
     ctx.lineWidth = 2.0;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(vx - 3.6, vy - 9.4 + bob);
-    ctx.lineTo(vx - 5.4, (isCheering ? vy - 15.8 : vy - 4.0 + armSwing * 0.65) + bob);
+    ctx.moveTo(-3.6, -9.4 + bob);
+    ctx.lineTo(-5.4, (isCheering ? -15.8 : -4.0 + armSwing * 0.65) + bob);
     ctx.stroke();
     ctx.fillStyle = skinCol;
-    ctx.beginPath(); ctx.arc(vx - 5.4, (isCheering ? vy - 16.0 : vy - 3.8 + armSwing * 0.65) + bob, 1.0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-5.4, (isCheering ? -16.0 : -3.8 + armSwing * 0.65) + bob, 1.0, 0, Math.PI * 2); ctx.fill();
 
     // Female long hair behind head/shoulders
-    if (v.gender === 'F') {
+    if (v.gender === 'F' && !facingBack) {
       ctx.fillStyle = hairCol;
       if (hairStyle === 0) {
-        // Shoulder-length loose hair
-        ctx.beginPath(); ctx.roundRect(vx - 4.3, vy - 16.2 + bob, 8.6, 7.6, [3, 3, 2, 2]); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(-4.3, -16.2 + bob, 8.6, 7.6, [3, 3, 2, 2]); ctx.fill();
       } else {
-        // Swaying ponytail behind right side
         const sway = Math.sin(nowSec * 6 + v.id) * 1.1;
-        ctx.beginPath(); ctx.ellipse(vx - 4.1 + sway * 0.4, vy - 13.8 + bob, 1.8, 3.6, 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(-4.1 + sway * 0.4, -13.8 + bob, 1.8, 3.6, 0.35, 0, Math.PI * 2); ctx.fill();
       }
     }
 
     // Slim torso / tunic (7.6x9.2px)
     ctx.fillStyle = tunicCol;
-    ctx.beginPath(); ctx.roundRect(vx - 3.8, vy - 10.6 + bob, 7.6, 9.2, 2.2); ctx.fill();
-    // Subtle collar V-neck
-    ctx.fillStyle = skinCol;
-    ctx.beginPath(); ctx.moveTo(vx - 1.3, vy - 10.6 + bob); ctx.lineTo(vx + 1.3, vy - 10.6 + bob); ctx.lineTo(vx, vy - 8.6 + bob); ctx.closePath(); ctx.fill();
-    // Leather belt + tiny brass buckle
-    ctx.fillStyle = '#3f2a19';
-    ctx.fillRect(vx - 3.8, vy - 3.8 + bob, 7.6, 1.5);
-    ctx.fillStyle = '#d4a34a';
-    ctx.fillRect(vx - 0.8, vy - 3.9 + bob, 1.6, 1.7);
+    ctx.beginPath(); ctx.roundRect(-3.8, -10.6 + bob, 7.6, 9.2, 2.2); ctx.fill();
+    if (!facingBack) {
+      // Subtle collar V-neck
+      ctx.fillStyle = skinCol;
+      ctx.beginPath(); ctx.moveTo(-1.3, -10.6 + bob); ctx.lineTo(1.3, -10.6 + bob); ctx.lineTo(0, -8.6 + bob); ctx.closePath(); ctx.fill();
+      // Leather belt + tiny brass buckle
+      ctx.fillStyle = '#3f2a19';
+      ctx.fillRect(-3.8, -3.8 + bob, 7.6, 1.5);
+      ctx.fillStyle = '#d4a34a';
+      ctx.fillRect(-0.8, -3.9 + bob, 1.6, 1.7);
+    } else {
+      // Back view: backpack clearly strapped on back!
+      ctx.fillStyle = '#3f2a19';
+      ctx.fillRect(-3.8, -3.8 + bob, 7.6, 1.5);
+      ctx.fillStyle = '#6b4728';
+      ctx.beginPath(); ctx.roundRect(-3.1, -9.8 + bob, 6.2, 6.4, 1.4); ctx.fill();
+      ctx.fillStyle = '#8b5e34';
+      ctx.fillRect(-3.1, -9.8 + bob, 6.2, 2.0);
+    }
 
     // Front arm (swinging or raised in victory / fighting)
-    const fHandY = isCheering ? vy - 16.0 : (v.state === 'fight' || v.state === 'build' ? vy - 6.8 + Math.sin(nowSec * 16 + v.id) * 2.2 : vy - 4.0 - armSwing * 0.65);
+    const fHandY = isCheering ? -16.0 : (v.state === 'fight' || v.state === 'build' ? -6.8 + Math.sin(nowSec * 16 + v.id) * 2.2 : -4.0 - armSwing * 0.65);
     ctx.strokeStyle = tunicCol;
     ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(vx + 3.6, vy - 9.4 + bob);
-    ctx.lineTo(vx + 5.4, fHandY + bob);
+    ctx.moveTo(3.6, -9.4 + bob);
+    ctx.lineTo(5.4, fHandY + bob);
     ctx.stroke();
     ctx.fillStyle = skinCol;
-    ctx.beginPath(); ctx.arc(vx + 5.4, fHandY + bob, 1.0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(5.4, fHandY + bob, 1.0, 0, Math.PI * 2); ctx.fill();
 
     // Slimmer head (r = 3.9)
-    const hy = vy - 14.8 + bob;
-    ctx.fillStyle = skinCol;
-    ctx.beginPath(); ctx.arc(vx, hy, 3.9, 0, Math.PI * 2); ctx.fill();
-
-    // Hair cap & bangs
-    ctx.fillStyle = hairCol;
-    ctx.beginPath(); ctx.arc(vx, hy - 0.7, 4.0, Math.PI * 0.96, Math.PI * 2.04); ctx.fill();
-    if (v.gender === 'M' && hairStyle === 1) {
-      // Messy short tuft
-      ctx.beginPath(); ctx.moveTo(vx - 2.2, hy - 3.6); ctx.lineTo(vx - 0.5, hy - 5.5); ctx.lineTo(vx + 1.4, hy - 3.8); ctx.closePath(); ctx.fill();
-    } else {
-      // Clean parted bang
-      ctx.fillRect(vx - 3.6, hy - 3.0, 3.2, 1.2);
-      ctx.fillRect(vx + 1.0, hy - 2.8, 2.4, 1.0);
-    }
-
-    // Expressive eyes & mouth
-    ctx.fillStyle = '#1f1610';
-    if (isCheering) {
-      ctx.strokeStyle = '#1f1610'; ctx.lineWidth = 0.75;
-      ctx.beginPath(); ctx.arc(vx - 1.4, hy + 0.1, 0.85, Math.PI, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(vx + 1.4, hy + 0.1, 0.85, Math.PI, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#7f1d1d';
-      ctx.beginPath(); ctx.arc(vx, hy + 1.4, 1.0, 0, Math.PI); ctx.fill();
-    } else {
-      ctx.beginPath(); ctx.arc(vx - 1.35, hy + 0.15, 0.68, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(vx + 1.35, hy + 0.15, 0.68, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#6b3e26'; ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      if (v.state === 'fight') {
-        ctx.moveTo(vx - 1.1, hy + 2.0); ctx.lineTo(vx + 1.1, hy + 2.0);
-      } else {
-        ctx.arc(vx, hy + 1.25, 1.05, 0.2, Math.PI - 0.2);
+    const hy = -14.8 + bob;
+    if (facingBack) {
+      // Full hair covering back of head when walking north!
+      ctx.fillStyle = hairCol;
+      ctx.beginPath(); ctx.arc(0, hy, 4.05, 0, Math.PI * 2); ctx.fill();
+      if (v.gender === 'F') {
+        if (hairStyle === 0) {
+          ctx.beginPath(); ctx.roundRect(-4.1, hy - 0.2, 8.2, 5.4, [1, 1, 2.5, 2.5]); ctx.fill();
+        } else {
+          const sway = Math.sin(nowSec * 6 + v.id) * 1.0;
+          ctx.beginPath(); ctx.ellipse(sway * 0.4, hy + 3.0, 1.7, 3.3, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#d4a34a'; ctx.beginPath(); ctx.arc(0, hy + 0.5, 1.0, 0, Math.PI * 2); ctx.fill();
+        }
       }
-      ctx.stroke();
+    } else {
+      ctx.fillStyle = skinCol;
+      ctx.beginPath(); ctx.arc(0, hy, 3.9, 0, Math.PI * 2); ctx.fill();
+
+      // Hair cap & bangs
+      ctx.fillStyle = hairCol;
+      ctx.beginPath(); ctx.arc(0, hy - 0.7, 4.0, Math.PI * 0.96, Math.PI * 2.04); ctx.fill();
+      if (v.gender === 'M' && hairStyle === 1) {
+        ctx.beginPath(); ctx.moveTo(-2.2, hy - 3.6); ctx.lineTo(-0.5, hy - 5.5); ctx.lineTo(1.4, hy - 3.8); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.fillRect(-3.6, hy - 3.0, 3.2, 1.2);
+        ctx.fillRect(1.0, hy - 2.8, 2.4, 1.0);
+      }
+
+      // Expressive face: NEUTRAL by default, ANGRY in combat, HAPPY only when cheering/eating!
+      ctx.fillStyle = '#1f1610';
+      if (isCheering) {
+        ctx.strokeStyle = '#1f1610'; ctx.lineWidth = 0.75;
+        ctx.beginPath(); ctx.arc(-1.4, hy + 0.1, 0.85, Math.PI, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(1.4, hy + 0.1, 0.85, Math.PI, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath(); ctx.arc(0, hy + 1.4, 1.05, 0, Math.PI); ctx.fill();
+      } else if (v.state === 'fight') {
+        // Angry determined eyebrows + tense mouth!
+        ctx.beginPath(); ctx.arc(-1.3, hy + 0.3, 0.68, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(1.3, hy + 0.3, 0.68, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#1f1610'; ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-2.3, hy - 0.9); ctx.lineTo(-0.5, hy - 0.3);
+        ctx.moveTo(2.3, hy - 0.9); ctx.lineTo(0.5, hy - 0.3);
+        ctx.stroke();
+        ctx.strokeStyle = '#5c2b1e'; ctx.lineWidth = 0.75;
+        ctx.beginPath(); ctx.moveTo(-1.1, hy + 2.1); ctx.quadraticCurveTo(0, hy + 1.5, 1.1, hy + 2.1); ctx.stroke();
+      } else if (v.state === 'eat') {
+        // Soft happy smile when enjoying a meal
+        ctx.beginPath(); ctx.arc(-1.35, hy + 0.15, 0.65, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(1.35, hy + 0.15, 0.65, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#6b3e26'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.arc(0, hy + 1.25, 1.0, 0.2, Math.PI - 0.2); ctx.stroke();
+      } else {
+        // Calm neutral flat expression during normal work/walk/idle
+        ctx.beginPath(); ctx.arc(-1.35, hy + 0.15, 0.66, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(1.35, hy + 0.15, 0.66, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#6b3e26'; ctx.lineWidth = 0.68;
+        ctx.beginPath(); ctx.moveTo(-1.0, hy + 1.85); ctx.lineTo(1.0, hy + 1.85); ctx.stroke();
+      }
     }
+
+    if (v.equip.main && D.ITEMS[v.equip.main]) {
+      const swing = (v.state === 'fight' || v.state === 'build') ? Math.sin(nowSec * 18 + v.id) * 0.5 : (isCheering ? -0.9 : 0);
+      ctx.save(); ctx.translate(7.2, (isCheering ? -15.5 : -6.8) + bob); ctx.rotate(swing);
+      ctx.font = '10.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(D.ITEMS[v.equip.main].ico, 0, 0); ctx.restore();
+    }
+    ctx.restore(); // End facing flip before drawing text/badges!
 
     if (isCheering) {
       ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('🎉', vx, vy - 25 + bob);
     }
-    if (v.equip.main && D.ITEMS[v.equip.main]) {
-      const swing = (v.state === 'fight' || v.state === 'build') ? Math.sin(nowSec * 18 + v.id) * 0.5 : (isCheering ? -0.9 : 0);
-      ctx.save(); ctx.translate(vx + 7.2, (isCheering ? vy - 15.5 : vy - 6.8) + bob); ctx.rotate(swing);
-      ctx.font = '10.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(D.ITEMS[v.equip.main].ico, 0, 0); ctx.restore();
-    }
     if (v.carrying && D.RESOURCES[v.carrying.key]) {
-      ctx.font = '11.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(D.RESOURCES[v.carrying.key].ico, vx, vy - 24 + bob);
+      if (!drawMiniResIcon(ctx, v.carrying.key, vx, vy - 24 + bob)) {
+        ctx.font = '11.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(D.RESOURCES[v.carrying.key].ico, vx, vy - 24 + bob);
+      }
     } else if (!isCheering && v.statPts > 0) {
       const floatY = Math.sin(nowSec * 5) * 2;
       ctx.fillStyle = '#22c55e';
