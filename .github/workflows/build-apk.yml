@@ -1,0 +1,122 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'index.html'
+      - 'style.css'
+      - '*.js'
+      - 'manifest.json'
+      - 'title-bg.jpg'
+      - 'assets/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare web assets folder (www)
+        run: |
+          mkdir -p www
+          cp index.html style.css data.js audio.js renderer.js game.js manifest.json sw.js title-bg.jpg www/
+          cp -r assets www/assets
+
+      - name: Initialize Capacitor 6 Android project
+        run: |
+          npm init -y
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.thenightsurvives.game",
+            "appName": "The Night Survives",
+            "webDir": "www",
+            "bundledWebRuntime": false,
+            "android": {
+              "backgroundColor": "#0b132b"
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure landscape orientation & custom campfire launcher icons
+        run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --break-system-packages --quiet pillow || pip3 install --quiet pillow
+          python3 - << 'PY'
+          import os, re
+          from PIL import Image
+
+          # Lock landscape orientation in AndroidManifest.xml
+          manifest_path = 'android/app/src/main/AndroidManifest.xml'
+          xml = open(manifest_path, 'r', encoding='utf-8').read()
+          if 'android:screenOrientation=' not in xml:
+              xml = xml.replace(
+                  'android:launchMode="singleTask"',
+                  'android:launchMode="singleTask"\n            android:screenOrientation="sensorLandscape"'
+              )
+          # Enable immersive full-screen app theme cleanly (no crash if unchanged)
+          open(manifest_path, 'w', encoding='utf-8').write(xml)
+
+          # Generate crisp launcher icons for all Android densities from assets/icon-512.png
+          src = Image.open('assets/icon-512.png').convert('RGBA')
+          res_dir = 'android/app/src/main/res'
+          sizes = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+          for folder, sz in sizes.items():
+              d = os.path.join(res_dir, folder)
+              if not os.path.isdir(d):
+                  continue
+              resized = src.resize((sz, sz), Image.LANCZOS)
+              resized.save(os.path.join(d, 'ic_launcher.png'), 'PNG')
+              resized.save(os.path.join(d, 'ic_launcher_round.png'), 'PNG')
+              # Also foreground icon at slightly larger size with dark padding for adaptive icons
+              fg_sz = int(sz * 1.5)
+              fg = Image.new('RGBA', (fg_sz, fg_sz), (11, 19, 43, 255))
+              inner = src.resize((int(sz * 1.08), int(sz * 1.08)), Image.LANCZOS)
+              off = (fg_sz - inner.size[0]) // 2
+              fg.paste(inner, (off, off), inner)
+              fg.save(os.path.join(d, 'ic_launcher_foreground.png'), 'PNG')
+          print('Android manifest & icons updated!')
+          PY
+
+      - name: Build Debug APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename and verify APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk The-Night-Survives-v2.7.0.apk
+          ls -lh The-Night-Survives-v2.7.0.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: The-Night-Survives-Android-APK
+          path: The-Night-Survives-v2.7.0.apk
+          retention-days: 30

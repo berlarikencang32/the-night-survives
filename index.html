@@ -3,9 +3,15 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>The Night Survives</title>
+<link rel="manifest" href="manifest.json" />
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-<link rel="stylesheet" href="style.css?v=2.6.1" />
+<link rel="apple-touch-icon" href="assets/icon-192.png" />
+<link rel="stylesheet" href="style.css?v=2.7.0" />
 </head>
 <body>
 <canvas id="gameCanvas"></canvas>
@@ -58,7 +64,7 @@
         <input id="optSfxVol" type="range" min="0" max="100" value="85" style="flex:1;accent-color:#fbbf24;cursor:pointer;" />
         <span id="optSfxPct" style="font-size:11px;min-width:34px;text-align:right;">85%</span>
       </div>
-      <div class="bf-slot" style="cursor:default;"><span>THE NIGHT SURVIVES v2.6.1</span></div>
+      <div class="bf-slot" style="cursor:default;"><span>THE NIGHT SURVIVES v2.7.0</span></div>
     </div>
     <button class="bf-back-btn" id="tsOptBack">KEMBALI</button>
   </div>
@@ -150,9 +156,14 @@
   </div>
 </div>
 
-<script src="data.js?v=2.6.1"></script>
-<script src="audio.js?v=2.6.1"></script>
-<script src="renderer.js?v=2.6.1"></script>
-<script src="game.js?v=2.6.1"></script>
+<script src="data.js?v=2.7.0"></script>
+<script src="audio.js?v=2.7.0"></script>
+<script src="renderer.js?v=2.7.0"></script>
+<script src="game.js?v=2.7.0"></script>
+<script>
+if ('serviceWorker' in navigator && !window.Capacitor && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
 </body>
 </html>

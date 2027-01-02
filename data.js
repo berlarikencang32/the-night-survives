@@ -8,7 +8,7 @@ window.TNS_DATA = {
   DAY_SECONDS: 240,
   DAY_RATIO: 0.62,
 
-  VERSION: 'v2.6',
+  VERSION: 'v2.7',
 
   DIFFICULTIES: {
     mudah: { id: 'mudah', name: 'Mudah', refund: 0.9, monsterMult: 0.6, monsterDmgMult: 0.7, expMult: 1.0, coinMult: 1.0, bossSkillTier: 0, hungerMult: 0.75, permadeath: true, desc: 'Refund 90%, HP monster 60%, DMG 70%, skill bos terkunci. Warga bisa gugur.' },
