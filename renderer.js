@@ -77,54 +77,180 @@ window.TNS_RENDER = (() => {
         const n = hash(x, y);
 
         if (t === 'ocean') {
-          ctx.fillStyle = n > 0.65 ? '#285a6a' : (n < 0.25 ? '#2e6577' : '#2b5f70');
+          // Depth gradient based on distance south from shoreline
+          const distFromShore = !isWaterTile(x, y - 1) ? 0 : (!isWaterTile(x, y - 2) ? 1 : (!isWaterTile(x, y - 3) ? 2 : 3));
+          const oceanCols = ['#367988', '#2c6878', '#245767', '#1d4958'];
+          ctx.fillStyle = oceanCols[distFromShore];
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          if ((x + y) % 5 === 0) {
-            const wave = Math.sin(nowSec * 1.8 + x * 0.5 + y * 0.4) * 3;
-            ctx.fillStyle = 'rgba(220, 242, 248, 0.20)';
-            ctx.beginPath(); ctx.roundRect(px + 2 + wave, py + 10, 15, 2.6, 2); ctx.fill();
+          // Subtle painterly caustic patches
+          if (n > 0.62) {
+            ctx.fillStyle = 'rgba(130, 198, 212, 0.12)';
+            ctx.beginPath(); ctx.ellipse(px + 12, py + 12, 11, 5.5, 0.15, 0, Math.PI * 2); ctx.fill();
           }
+          // Animated rolling shoreline foam & tide breathing
           if (!isWaterTile(x, y - 1)) {
-            ctx.fillStyle = 'rgba(235, 246, 250, 0.48)';
-            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 3 + Math.sin(nowSec * 2.2 + x) * 1.5, TILE * 0.72, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+            const tide = Math.sin(nowSec * 1.9 + x * 0.55) * 2.5;
+            ctx.fillStyle = 'rgba(220, 245, 250, 0.30)';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 7 + tide, TILE * 0.82, 7, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(242, 250, 252, 0.62)';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 3 + tide * 0.6, TILE * 0.72, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+          } else if (distFromShore === 1 && (x % 2 === 0)) {
+            const crest = Math.sin(nowSec * 1.6 + x * 0.7) * 2;
+            ctx.fillStyle = 'rgba(218, 242, 248, 0.22)';
+            ctx.beginPath(); ctx.roundRect(px - 2, py + 8 + crest, TILE + 4, 2.2, 2); ctx.fill();
+          }
+          // Open-water rolling ripples & subtle sunlight glint
+          if ((x + y) % 5 === 0) {
+            const wave = Math.sin(nowSec * 1.8 + x * 0.5 + y * 0.4) * 3.5;
+            ctx.fillStyle = 'rgba(220, 242, 248, 0.20)';
+            ctx.beginPath(); ctx.roundRect(px + 2 + wave, py + 10, 15, 2.3, 2); ctx.fill();
+          }
+          if (n > 0.90 && distFromShore >= 1) {
+            const spark = 0.2 + Math.abs(Math.sin(nowSec * 2.5 + x * 1.7 + y)) * 0.4;
+            ctx.fillStyle = `rgba(255, 250, 224, ${spark.toFixed(2)})`;
+            ctx.beginPath(); ctx.arc(px + 12, py + 12, 1.5, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'beach') {
-          ctx.fillStyle = n > 0.6 ? '#ccb184' : (n < 0.28 ? '#bda172' : '#c5a97c');
+          // Warm coastal sand with soft dunes & subtle shading
+          ctx.fillStyle = n > 0.66 ? '#ceb486' : (n < 0.26 ? '#b99d6e' : '#c5aa7d');
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          if (isWaterTile(x, y + 1)) {
-            ctx.fillStyle = 'rgba(138, 114, 78, 0.36)';
-            ctx.fillRect(px, py + TILE - 6, TILE + 0.8, 6);
+          if (n > 0.74) {
+            ctx.fillStyle = 'rgba(232, 214, 178, 0.28)';
+            ctx.beginPath(); ctx.ellipse(px + 12, py + 9, 13, 5, -0.1, 0, Math.PI * 2); ctx.fill();
           }
+          // Animated wet-sand darkening near ocean edge
+          if (isWaterTile(x, y + 1)) {
+            const wet = 6 + Math.sin(nowSec * 1.9 + x * 0.55) * 2.2;
+            ctx.fillStyle = 'rgba(116, 92, 58, 0.42)';
+            ctx.fillRect(px, py + TILE - wet, TILE + 0.8, wet + 1);
+            ctx.fillStyle = 'rgba(235, 248, 252, 0.32)';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - wet + 1, TILE * 0.68, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+          }
+          // Organic grass-to-sand transition along top edge of beach
           if (state.map.grid[y - 1]?.[x] === 'land') {
-            ctx.fillStyle = 'rgba(110, 126, 72, 0.75)';
-            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 2, TILE * 0.76, 6, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#6c7d46';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 1, TILE * 0.82, 7, 0, 0, Math.PI * 2); ctx.fill();
+            if (n > 0.5) {
+              ctx.fillStyle = '#566836';
+              ctx.beginPath(); ctx.ellipse(px + 6 + n * 10, py + 4, 5, 3, 0.2, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          // Small coastal pebbles & shells
+          if (n > 0.84) {
+            ctx.fillStyle = 'rgba(92, 78, 58, 0.45)';
+            ctx.beginPath(); ctx.ellipse(px + 7 + n * 8, py + 13, 2.6, 1.8, 0.3, 0, Math.PI * 2); ctx.fill();
+          } else if (n < 0.06) {
+            ctx.fillStyle = 'rgba(240, 232, 214, 0.65)';
+            ctx.beginPath(); ctx.arc(px + 14, py + 11, 1.7, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'water') {
-          ctx.fillStyle = n > 0.6 ? '#3a7686' : (n < 0.25 ? '#428191' : '#3d7b8c');
+          const leftBank = !isWaterTile(x - 1, y);
+          const rightBank = !isWaterTile(x + 1, y);
+          const isEdge = leftBank || rightBank || !isWaterTile(x, y - 1) || !isWaterTile(x, y + 1);
+          // Deeper teal center, brighter turquoise shallows near banks
+          ctx.fillStyle = isEdge ? '#468796' : '#316d7e';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          if (!isWaterTile(x - 1, y)) { ctx.fillStyle = 'rgba(66, 78, 48, 0.58)'; ctx.fillRect(px, py, 4, TILE + 0.8); }
-          if (!isWaterTile(x + 1, y)) { ctx.fillStyle = 'rgba(66, 78, 48, 0.58)'; ctx.fillRect(px + TILE - 4, py, 4, TILE + 0.8); }
-          if ((x + y) % 4 === 0) {
-            ctx.fillStyle = 'rgba(224, 245, 250, 0.30)';
-            ctx.beginPath(); ctx.roundRect(px + 4, py + 10 + Math.sin(nowSec * 2.8 + y) * 2, 14, 2.4, 2); ctx.fill();
+          // Flowing river current streaks
+          const flowY = ((nowSec * 18 + y * 9 + x * 5) % TILE);
+          ctx.fillStyle = 'rgba(220, 245, 250, 0.24)';
+          ctx.beginPath(); ctx.roundRect(px + 8 + (n - 0.5) * 8, py + flowY * 0.65, 2.4, 9, 2); ctx.fill();
+          // Organic mossy riverbank lip & smooth stones
+          if (leftBank) {
+            ctx.fillStyle = '#526238';
+            ctx.beginPath(); ctx.ellipse(px + 1, py + TILE / 2, 6, TILE * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(228, 246, 250, 0.34)';
+            ctx.beginPath(); ctx.arc(px + 6, py + 12 + Math.sin(nowSec * 3 + y) * 1.5, 2.8, 0, Math.PI * 2); ctx.fill();
+            if (n > 0.62) {
+              ctx.fillStyle = '#757c80';
+              ctx.beginPath(); ctx.ellipse(px + 4, py + 10, 4.2, 3, 0.2, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          if (rightBank) {
+            ctx.fillStyle = '#526238';
+            ctx.beginPath(); ctx.ellipse(px + TILE - 1, py + TILE / 2, 6, TILE * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(228, 246, 250, 0.34)';
+            ctx.beginPath(); ctx.arc(px + TILE - 6, py + 12 + Math.cos(nowSec * 3 + y) * 1.5, 2.8, 0, Math.PI * 2); ctx.fill();
+            if (n < 0.36) {
+              ctx.fillStyle = '#757c80';
+              ctx.beginPath(); ctx.ellipse(px + TILE - 4, py + 14, 4, 2.8, -0.2, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          // Waterfall mist where river drops out of the northern cliff!
+          if (state.map.grid[y - 1]?.[x] === 'cliff' || y === 20 || y === 21) {
+            const mist = 0.35 + Math.sin(nowSec * 6 + x) * 0.14;
+            ctx.fillStyle = `rgba(235, 250, 255, ${mist.toFixed(2)})`;
+            ctx.fillRect(px + 1, py + flowY * 0.5, TILE - 2, 7);
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 4, TILE * 0.6, 5.5, 0, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'cliff') {
-          ctx.fillStyle = '#4e565c';
+          // Layered stratified cliff face with moss overhang & base shadow
+          const isTop = state.map.grid[y - 1]?.[x] !== 'cliff';
+          const isBot = state.map.grid[y + 1]?.[x] !== 'cliff';
+          ctx.fillStyle = '#4c5358';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          ctx.fillStyle = '#6f7880';
-          ctx.fillRect(px, py, TILE + 0.8, 5);
-          ctx.fillStyle = '#2d3338';
-          ctx.fillRect(px, py + TILE - 8, TILE + 0.8, 8);
+          // Warm rock strata bands
+          ctx.fillStyle = n > 0.5 ? '#5b6166' : '#434a4f';
+          ctx.fillRect(px, py + 5, TILE + 0.8, 7);
+          ctx.fillStyle = '#363c40';
+          ctx.fillRect(px, py + 13, TILE + 0.8, 6);
+          // Vertical rock cracks
+          if (n > 0.45) {
+            ctx.fillStyle = 'rgba(26, 30, 34, 0.58)';
+            ctx.fillRect(px + 4 + n * 12, py + 2, 2, TILE - 4);
+          }
+          if (isTop) {
+            // Sunlit lip + moss overhang
+            ctx.fillStyle = '#7b8389';
+            ctx.fillRect(px, py, TILE + 0.8, 4.5);
+            ctx.fillStyle = 'rgba(84, 108, 56, 0.72)';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + 2, TILE * 0.62, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+          }
+          if (isBot) {
+            // Shadowed foot of cliff + scree pebbles
+            ctx.fillStyle = 'rgba(20, 24, 28, 0.48)';
+            ctx.fillRect(px, py + TILE - 6, TILE + 0.8, 6);
+            if (n > 0.55) {
+              ctx.fillStyle = '#6c7378';
+              ctx.beginPath(); ctx.ellipse(px + 9, py + TILE - 2, 4.5, 2.8, 0.1, 0, Math.PI * 2); ctx.fill();
+            }
+          }
         } else if (t === 'mountain') {
-          ctx.fillStyle = '#495056';
+          // Layered mountain foothills (kaki gunung) with sunlit ridge, shadow face & soft mist
+          const isFoot = state.map.grid[y + 1]?.[x] !== 'mountain';
+          ctx.fillStyle = '#42494f';
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          if ((x + y) % 2 === 0) {
-            ctx.fillStyle = '#606870';
+          if ((x + y) % 2 === 0 || n > 0.55) {
+            const pk = 5 + Math.floor(n * 6);
+            // Shadowed right slope
+            ctx.fillStyle = '#4e565e';
             ctx.beginPath();
-            ctx.moveTo(px - 5, py + TILE + 2);
-            ctx.lineTo(px + TILE / 2, py - 5);
-            ctx.lineTo(px + TILE + 5, py + TILE + 2);
-            ctx.fill();
+            ctx.moveTo(px + TILE / 2, py - pk);
+            ctx.lineTo(px + TILE + 7, py + TILE + 2);
+            ctx.lineTo(px + TILE / 2 - 2, py + TILE + 2);
+            ctx.closePath(); ctx.fill();
+            // Sunlit left slope
+            ctx.fillStyle = '#6e7780';
+            ctx.beginPath();
+            ctx.moveTo(px + TILE / 2, py - pk);
+            ctx.lineTo(px - 6, py + TILE + 2);
+            ctx.lineTo(px + TILE / 2 - 1, py + TILE + 2);
+            ctx.closePath(); ctx.fill();
+            // Pale granite / snow dusting near high peaks (y <= 3)
+            if (y <= 3) {
+              ctx.fillStyle = 'rgba(218, 224, 230, 0.55)';
+              ctx.beginPath();
+              ctx.moveTo(px + TILE / 2, py - pk);
+              ctx.lineTo(px + TILE / 2 - 5, py + 2);
+              ctx.lineTo(px + TILE / 2 + 4, py + 1);
+              ctx.closePath(); ctx.fill();
+            }
+          }
+          if (isFoot) {
+            // Soft earthy foothill moss & scree mist transition
+            ctx.fillStyle = 'rgba(148, 162, 152, 0.22)';
+            ctx.fillRect(px, py + TILE - 7, TILE + 0.8, 7);
+            ctx.fillStyle = 'rgba(84, 102, 58, 0.45)';
+            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 1, TILE * 0.72, 4.5, 0, 0, Math.PI * 2); ctx.fill();
           }
         } else if (t === 'forest') {
           // Deep mossy forest floor tint blended over painted grass!
