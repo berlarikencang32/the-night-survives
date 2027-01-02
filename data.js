@@ -323,7 +323,8 @@ window.TNS_DATA = {
   I18N: {
     id: {
       play: 'Mulai', options: 'Opsi', back: 'KEMBALI', slots: 'TEMPAT', mode: 'PILIH MODE',
-      lang: 'BAHASA', quality: 'GRAFIK', sound: 'SUARA', skip: 'Skip', next: 'Ketuk untuk lanjut',
+      lang: 'BAHASA', quality: 'GRAFIK', sound: 'SUARA', music: 'MUSIK', sfx: 'SFX', skip: 'Skip', next: 'Ketuk untuk lanjut',
+      w_clear: 'Cerah', w_rain: 'Hujan', w_storm: 'Badai', export_save: '📥 Ekspor Save (.json)', import_save: '📤 Impor Save (.json)',
       bag: 'Tas', build: 'Bangun', villagers: 'Warga', craft: 'Craft', trade: 'Dagang',
       alert_btn: '⚔️ Siaga', day: 'Hari',
       q_low: 'Rendah', q_med: 'Sedang', q_high: 'Tinggi',
@@ -335,7 +336,8 @@ window.TNS_DATA = {
     },
     en: {
       play: 'Play', options: 'Options', back: 'BACK', slots: 'SLOTS', mode: 'SELECT MODE',
-      lang: 'LANGUAGE', quality: 'GRAPHICS', sound: 'SOUND', skip: 'Skip', next: 'Tap to continue',
+      lang: 'LANGUAGE', quality: 'GRAPHICS', sound: 'SOUND', music: 'MUSIC', sfx: 'SFX', skip: 'Skip', next: 'Tap to continue',
+      w_clear: 'Clear', w_rain: 'Rain', w_storm: 'Storm', export_save: '📥 Export Save (.json)', import_save: '📤 Import Save (.json)',
       bag: 'Bag', build: 'Build', villagers: 'Villagers', craft: 'Craft', trade: 'Trade',
       alert_btn: '⚔️ Alert', day: 'Day',
       q_low: 'Low', q_med: 'Medium', q_high: 'High',
@@ -347,7 +349,8 @@ window.TNS_DATA = {
     },
     es: {
       play: 'Jugar', options: 'Opciones', back: 'VOLVER', slots: 'RANURAS', mode: 'MODO',
-      lang: 'IDIOMA', quality: 'GRÁFICOS', sound: 'SONIDO', skip: 'Skip', next: 'Toca para continuar',
+      lang: 'IDIOMA', quality: 'GRÁFICOS', sound: 'SONIDO', music: 'MÚSICA', sfx: 'SFX', skip: 'Skip', next: 'Toca para continuar',
+      w_clear: 'Despejado', w_rain: 'Lluvia', w_storm: 'Tormenta', export_save: '📥 Exportar (.json)', import_save: '📤 Importar (.json)',
       bag: 'Bolsa', build: 'Construir', villagers: 'Aldeanos', craft: 'Forjar', trade: 'Comercio',
       alert_btn: '⚔️ Alerta', day: 'Día',
       q_low: 'Baja', q_med: 'Media', q_high: 'Alta',
@@ -359,7 +362,8 @@ window.TNS_DATA = {
     },
     pt: {
       play: 'Jogar', options: 'Opções', back: 'VOLTAR', slots: 'SLOTS', mode: 'MODO',
-      lang: 'IDIOMA', quality: 'GRÁFICOS', sound: 'SOM', skip: 'Skip', next: 'Toque para continuar',
+      lang: 'IDIOMA', quality: 'GRÁFICOS', sound: 'SOM', music: 'MÚSICA', sfx: 'SFX', skip: 'Skip', next: 'Toque para continuar',
+      w_clear: 'Limpo', w_rain: 'Chuva', w_storm: 'Tempestade', export_save: '📥 Exportar (.json)', import_save: '📤 Importar (.json)',
       bag: 'Bolsa', build: 'Construir', villagers: 'Aldeões', craft: 'Criar', trade: 'Comércio',
       alert_btn: '⚔️ Alerta', day: 'Dia',
       q_low: 'Baixa', q_med: 'Média', q_high: 'Alta',

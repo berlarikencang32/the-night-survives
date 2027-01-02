@@ -16,6 +16,7 @@ window.TNS_AUDIO = (() => {
   let bgmTimer = null;
   let bgmStep = 0;
   let ambMode = 'title';
+  let weatherMode = 'clear';
 
   function ensureCtx() {
     if (!enabled) return null;
@@ -133,6 +134,11 @@ window.TNS_AUDIO = (() => {
     boss() {
       tone(110, 0.5, 'sawtooth', 0.06, 0, 65);
       tone(146.83, 0.65, 'sawtooth', 0.055, 0.22, 82);
+    },
+    thunder() {
+      noise(1.15, 0.085, 220, 0);
+      noise(0.85, 0.055, 480, 0.06);
+      tone(58, 0.9, 'sawtooth', 0.03, 0, 42);
     }
   };
 
@@ -174,7 +180,12 @@ window.TNS_AUDIO = (() => {
 
   function tickAmbience() {
     if (!enabled || musicVol <= 0.001 || !ctx || ctx.state !== 'running') return;
-    if (ambMode === 'night' || ambMode === 'boss') {
+    if (weatherMode === 'storm') {
+      noise(2.8, 0.036, 1350, 0, 'music');
+      noise(2.0, 0.020, 420, 0.5, 'music');
+    } else if (weatherMode === 'rain') {
+      noise(2.8, 0.022, 1650, 0, 'music');
+    } else if (ambMode === 'night' || ambMode === 'boss') {
       noise(1.5, 0.014, 320, 0, 'music');
     } else {
       if (Math.random() < 0.45) noise(1.1, 0.009, 1050, 0.2, 'music');
@@ -183,10 +194,11 @@ window.TNS_AUDIO = (() => {
 
   function startAmbience(mode = ambMode) {
     ambMode = mode;
-    if (!ambTimer) ambTimer = setInterval(tickAmbience, 3600);
+    if (!ambTimer) ambTimer = setInterval(tickAmbience, 3100);
     if (!bgmTimer) bgmTimer = setInterval(tickBgm, 620);
   }
   function setMode(mode) { ambMode = mode; }
+  function setWeather(w) { weatherMode = w || 'clear'; }
 
   function toggle() {
     enabled = !enabled;
@@ -214,6 +226,7 @@ window.TNS_AUDIO = (() => {
   return {
     play(name) { if (enabled && sfx[name]) { try { sfx[name](); } catch {} } },
     setMode,
+    setWeather,
     startAmbience,
     toggle,
     isEnabled() { return enabled; },

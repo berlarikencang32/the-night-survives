@@ -425,6 +425,13 @@
     }
     if (state.cheerTimer > 0) state.cheerTimer = Math.max(0, state.cheerTimer - simDt);
 
+    // Thunderstorm lightning & distant thunder rumble
+    if (state.lightningFlash > 0) state.lightningFlash = Math.max(0, state.lightningFlash - simDt * 2.8);
+    if (state.weather === 'storm' && Math.random() < simDt * 0.08) {
+      state.lightningFlash = 1;
+      if (window.TNS_AUDIO) window.TNS_AUDIO.play('thunder');
+    }
+
     // Tick monster hit flashes & floating combat/reward texts
     state.monsters.forEach(m => { if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - simDt * 5); });
     if (state.floatingTexts && state.floatingTexts.length) {
@@ -514,8 +521,17 @@
       };
       openRecruitModal();
     }
+    state.maxDayReached = Math.max(state.maxDayReached || 1, state.day);
+    if (state.day <= 2) state.weather = 'clear';
+    else {
+      const r = Math.random();
+      state.weather = r < 0.58 ? 'clear' : (r < 0.88 ? 'rain' : 'storm');
+    }
+    if (window.TNS_AUDIO && window.TNS_AUDIO.setWeather) window.TNS_AUDIO.setWeather(state.weather);
+    const wIcon = state.weather === 'storm' ? '⛈️' : (state.weather === 'rain' ? '🌧️' : '☀️');
+    const wLabel = tr('w_' + state.weather, state.weather === 'storm' ? 'Badai' : (state.weather === 'rain' ? 'Hujan' : 'Cerah'));
     saveToSlot(state.slot, true);
-    showToast(`☀️ Hari ${state.day} dimulai! (Auto-Saved)`);
+    showToast(`${wIcon} ${tr('day', 'Hari')} ${state.day} — ${wLabel} (Auto-Saved)`);
   }
 
   function openRecruitModal() {
@@ -1726,7 +1742,9 @@
       </div>
       <div class="card grid-2">
         <div class="small">📅 Hari Bertahan: <strong style="color:#fff;">Hari ${state.day}</strong></div>
+        <div class="small">🏆 Rekor Terbaik: <strong style="color:#fde047;">Hari ${Math.max(state.maxDayReached || 1, state.day)}</strong></div>
         <div class="small">🔥 Mode: <strong style="color:#fbbf24;">${D.DIFFICULTIES[state.difficulty].name}</strong></div>
+        <div class="small">🌤️ Cuaca: <strong style="color:#93c5fd;">${state.weather === 'storm' ? '⛈️ ' + tr('w_storm', 'Badai') : (state.weather === 'rain' ? '🌧️ ' + tr('w_rain', 'Hujan') : '☀️ ' + tr('w_clear', 'Cerah'))}</strong></div>
         <div class="small">👥 Populasi: <strong style="color:#fff;">${alive}/${getPopCap()}</strong> (Gugur: ${dead})</div>
         <div class="small">🏗️ Bangunan Berdiri: <strong style="color:#fff;">${builtCount}</strong></div>
         <div class="small">🌉 Zona Terbuka: <strong style="color:#fff;">${zonesOpen}/3</strong></div>
@@ -1757,7 +1775,8 @@
 
   function updateHUD() {
     if (!state) return;
-    document.getElementById('dayBadge').textContent = `${isNight() ? '🌙' : '☀️'} ${tr('day', 'Hari')} ${state.day}`;
+    const dayIco = isNight() ? (state.weather === 'storm' ? '⛈️' : '🌙') : (state.weather === 'storm' ? '⛈️' : (state.weather === 'rain' ? '🌧️' : '☀️'));
+    document.getElementById('dayBadge').textContent = `${dayIco} ${tr('day', 'Hari')} ${state.day}`;
     const hrs = Math.floor((state.timeInDay / D.DAY_SECONDS) * 24 + 6) % 24;
     const mins = Math.floor(((state.timeInDay / D.DAY_SECONDS) * 24 * 60) % 60);
     document.getElementById('clockBadge').textContent = `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
@@ -2105,8 +2124,8 @@
       </div>`;
     }
     html += `<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;">
-      <button class="btn btn-success" onclick="window._exportSave()">📥 Ekspor Save (.json)</button>
-      <button class="btn btn-sec" onclick="window._importSave()">📤 Impor Save (.json)</button>
+      <button class="btn btn-success" onclick="window._exportSave()">${tr('export_save', '📥 Ekspor Save (.json)')}</button>
+      <button class="btn btn-sec" onclick="window._importSave()">${tr('import_save', '📤 Impor Save (.json)')}</button>
       <button class="btn btn-danger" onclick="location.reload()">Menu Utama</button>
     </div>`;
     openModal('💾 Save & Load (5 Slot)', html);
@@ -2324,6 +2343,10 @@
       const sv = Math.round(window.TNS_AUDIO.getSfxVol() * 100);
       sVol.value = String(sv); sPct.textContent = sv + '%';
     }
+    const mLbl = document.getElementById('optMusicLabel');
+    const sLbl = document.getElementById('optSfxLabel');
+    if (mLbl) mLbl.textContent = tr('music', 'MUSIK');
+    if (sLbl) sLbl.textContent = tr('sfx', 'SFX');
     const playBtn = document.getElementById('tsPlayBtn');
     const optBtn = document.getElementById('tsOptBtn');
     const skipBtn = document.getElementById('storySkipBtn');

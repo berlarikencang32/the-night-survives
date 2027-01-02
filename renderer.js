@@ -528,7 +528,7 @@ window.TNS_RENDER = (() => {
       const [bw, bh] = getSize(b.type, D);
       const wx = (b.x + bw / 2) * TILE, wy = (b.y + bh * 0.85) * TILE;
       if (!inView(wx, wy)) return;
-      drawList.push({ sortY: wy, fn: () => drawBuilding25D(ctx, b, wx, (b.y + bh / 2) * TILE * Y_SCALE, bw * TILE, bh * TILE, nowSec, D, qParticles) });
+      drawList.push({ sortY: wy, fn: () => drawBuilding25D(ctx, b, wx, (b.y + bh / 2) * TILE * Y_SCALE, bw * TILE, bh * TILE, nowSec, D, qParticles, state) });
     });
 
     // Rally Flag
@@ -840,6 +840,34 @@ window.TNS_RENDER = (() => {
       }
       ctx.restore();
     }
+
+    // ===== WEATHER OVERLAY: RAIN & THUNDERSTORM =====
+    const weather = state.weather || 'clear';
+    if (weather === 'rain' || weather === 'storm') {
+      ctx.save();
+      ctx.fillStyle = weather === 'storm' ? 'rgba(20, 32, 48, 0.24)' : 'rgba(30, 44, 62, 0.14)';
+      ctx.fillRect(0, 0, W, H);
+      if (qParticles >= 0.3) {
+        const drops = weather === 'storm' ? (qParticles >= 0.9 ? 110 : 58) : (qParticles >= 0.9 ? 65 : 34);
+        const speed = weather === 'storm' ? 680 : 500;
+        const slant = weather === 'storm' ? -22 : -10;
+        ctx.strokeStyle = weather === 'storm' ? 'rgba(200, 224, 245, 0.38)' : 'rgba(210, 232, 248, 0.28)';
+        ctx.lineWidth = weather === 'storm' ? 1.4 : 1.0;
+        ctx.beginPath();
+        for (let i = 0; i < drops; i++) {
+          const rx = ((i * 97 + nowSec * (slant * 2.2) + hash(i, 3) * W) % W + W) % W;
+          const ry = ((i * 73 + nowSec * speed + hash(i, 7) * H) % H + H) % H;
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx + slant * 0.42, ry + (weather === 'storm' ? 18 : 13));
+        }
+        ctx.stroke();
+      }
+      if (weather === 'storm' && state.lightningFlash > 0) {
+        ctx.fillStyle = `rgba(235, 245, 255, ${(state.lightningFlash * 0.42).toFixed(2)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.restore();
+    }
   }
 
   function drawProp25D(ctx, p, cx, sy, nowSec, qParticles) {
@@ -926,7 +954,7 @@ window.TNS_RENDER = (() => {
     }
   }
 
-  function drawBuilding25D(ctx, b, cx, cy, bw, bh, nowSec, D, qParticles) {
+  function drawBuilding25D(ctx, b, cx, cy, bw, bh, nowSec, D, qParticles, state) {
     const hVisual = bh * Y_SCALE;
     const bx = cx - bw / 2, by = cy - hVisual / 2;
 
@@ -1266,6 +1294,32 @@ window.TNS_RENDER = (() => {
       ctx.beginPath(); ctx.roundRect(bx + bw - 20, by - 14, 19, 13, 4); ctx.fill();
       ctx.fillStyle = '#fde047'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('L' + b.lv, bx + bw - 10.5, by - 5);
+
+      if (state && b.built && !b.upgrading) {
+        const def = D.BUILDINGS[b.type];
+        // Idle worker warning pill (!) for production/guard buildings with 0 assigned villagers
+        if (def && def.workers > 0 && state.namedAfterTutorial) {
+          const hasWorker = (state.villagers || []).some(v => !v.dead && v.jobBuildingId === b.id);
+          if (!hasWorker) {
+            const bob = Math.sin(nowSec * 4.5 + b.id) * 1.5;
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
+            ctx.beginPath(); ctx.arc(bx + 8, by - 8 + bob, 6.2, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#1e293b'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('!', bx + 8, by - 5 + bob);
+          }
+        }
+        // Subtle green-gold synergy star (★) when linked bonus building is nearby
+        const near = (t, r = 6) => (state.buildings || []).some(o => o.built && o.type === t && Math.hypot(o.x - b.x, o.y - b.y) <= r);
+        const synActive = ((b.type === 'farm' || b.type === 'ranch') && near('well', 6)) ||
+                          (b.type === 'cookhouse' && near('hut', 6)) ||
+                          ((b.type === 'workshop' || b.type === 'blacksmith') && near('warehouse', 6));
+        if (synActive) {
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.88)';
+          ctx.beginPath(); ctx.arc(bx + bw - 28, by - 7.5, 5.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('★', bx + bw - 28, by - 4.8);
+        }
+      }
     }
     if (b.upgrading) {
       ctx.fillStyle = '#0f172a'; ctx.fillRect(bx + 4, by - 16, bw - 8, 5);
