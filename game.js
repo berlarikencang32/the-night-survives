@@ -1317,19 +1317,60 @@
       y: (sy - window.innerHeight / 2) / (cam.zoom * Y_SCALE) + cam.y
     };
   }
+  // Unified multi-pointer pan & smooth midpoint-anchored pinch-zoom (fixes 2-finger camera jump bug!)
+  const activePointers = new Map();
+  let isPinching = false, wasPinching = false, lastPinch = null;
+  function getPinchState() {
+    const pts = Array.from(activePointers.values());
+    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+    return {
+      dist: Math.max(1, Math.hypot(dx, dy)),
+      midX: (pts[0].x + pts[1].x) / 2,
+      midY: (pts[0].y + pts[1].y) / 2
+    };
+  }
+  function clampCam() {
+    const maxW = MAP_W * TILE, maxH = MAP_H * TILE;
+    cam.x = Math.max(0, Math.min(maxW, cam.x));
+    cam.y = Math.max(-TILE * 6, Math.min(maxH, cam.y));
+  }
+
   canvas.addEventListener('pointerdown', e => {
-    isDragging = true; movedDist = 0; isDraggingGhost = false;
-    dragStart = { x: e.clientX, y: e.clientY }; camStart = { x: cam.x, y: cam.y };
-    if (ghost) {
-      const w = screenToWorld(e.clientX, e.clientY);
-      const [gw, gh] = getSize(ghost.type);
-      if (w.x >= ghost.tx * TILE && w.x <= (ghost.tx + gw) * TILE && w.y >= ghost.ty * TILE && w.y <= (ghost.ty + gh) * TILE) {
-        isDraggingGhost = true;
+    if (e.pointerType === 'touch') e.preventDefault();
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 1) {
+      isDragging = true; isPinching = false; wasPinching = false; movedDist = 0; isDraggingGhost = false;
+      dragStart = { x: e.clientX, y: e.clientY }; camStart = { x: cam.x, y: cam.y };
+      if (ghost) {
+        const w = screenToWorld(e.clientX, e.clientY);
+        const [gw, gh] = getSize(ghost.type);
+        if (w.x >= ghost.tx * TILE && w.x <= (ghost.tx + gw) * TILE && w.y >= ghost.ty * TILE && w.y <= (ghost.ty + gh) * TILE) {
+          isDraggingGhost = true;
+        }
       }
+    } else if (activePointers.size >= 2) {
+      isPinching = true; wasPinching = true; isDragging = false; isDraggingGhost = false; movedDist = 999;
+      lastPinch = getPinchState();
     }
   });
   window.addEventListener('pointermove', e => {
-    if (!isDragging) return;
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size >= 2) {
+      const p = getPinchState();
+      if (lastPinch && lastPinch.dist > 1) {
+        const worldBefore = screenToWorld(lastPinch.midX, lastPinch.midY);
+        cam.zoom = Math.max(cam.minZ, Math.min(cam.maxZ, cam.zoom * (p.dist / lastPinch.dist)));
+        cam.x = worldBefore.x - (p.midX - window.innerWidth / 2) / cam.zoom;
+        cam.y = worldBefore.y - (p.midY - window.innerHeight / 2) / (cam.zoom * Y_SCALE);
+        clampCam();
+      }
+      lastPinch = p;
+      return;
+    }
+
+    if (!isDragging || isPinching) return;
     const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
     movedDist = Math.hypot(dx, dy);
     if (isDraggingGhost && ghost) {
@@ -1342,13 +1383,27 @@
     } else {
       cam.x = camStart.x - dx / cam.zoom;
       cam.y = camStart.y - dy / (cam.zoom * Y_SCALE);
+      clampCam();
     }
   });
-  window.addEventListener('pointerup', e => {
-    if (!isDragging) return;
-    isDragging = false;
-    if (isDraggingGhost) { isDraggingGhost = false; return; }
-    if (movedDist < 8 && state) {
+  function onPointerFinish(e) {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.delete(e.pointerId);
+
+    // If one finger lifts after a 2-finger pinch, seamlessly re-anchor pan without jumping
+    if (activePointers.size === 1) {
+      const rem = activePointers.values().next().value;
+      isPinching = false; lastPinch = null;
+      isDragging = true; isDraggingGhost = false; movedDist = 999;
+      dragStart = { x: rem.x, y: rem.y }; camStart = { x: cam.x, y: cam.y };
+      return;
+    }
+
+    const finishedPinch = wasPinching;
+    const finishedGhost = isDraggingGhost;
+    isDragging = false; isPinching = false; wasPinching = false; isDraggingGhost = false; lastPinch = null;
+    if (finishedGhost || finishedPinch) return;
+    if (e.type === 'pointerup' && movedDist < 8 && state) {
       if (state.rallyMode) {
         const w = screenToWorld(e.clientX, e.clientY);
         state.rallyPoint = { x: w.x, y: w.y };
@@ -1360,21 +1415,17 @@
       }
       handleMapClick(e.clientX, e.clientY);
     }
-  });
+  }
+  window.addEventListener('pointerup', onPointerFinish);
+  window.addEventListener('pointercancel', onPointerFinish);
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
+    const worldBefore = screenToWorld(e.clientX, e.clientY);
     cam.zoom = Math.max(cam.minZ, Math.min(cam.maxZ, cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+    cam.x = worldBefore.x - (e.clientX - window.innerWidth / 2) / cam.zoom;
+    cam.y = worldBefore.y - (e.clientY - window.innerHeight / 2) / (cam.zoom * Y_SCALE);
+    clampCam();
   }, { passive: false });
-  canvas.addEventListener('touchstart', e => {
-    if (e.touches.length === 2) pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-  }, { passive: true });
-  canvas.addEventListener('touchmove', e => {
-    if (e.touches.length === 2) {
-      const nd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      if (pinchDist > 0) cam.zoom = Math.max(cam.minZ, Math.min(cam.maxZ, cam.zoom * (nd / pinchDist)));
-      pinchDist = nd;
-    }
-  }, { passive: true });
 
   function startGhost(type, relocateId = null) {
     const tx = Math.floor(cam.x / TILE), ty = Math.floor(cam.y / TILE);

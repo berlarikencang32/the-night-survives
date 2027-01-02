@@ -18,6 +18,17 @@ window.TNS_RENDER = (() => {
   loadAsset('tree0', 'assets/spr_tree_pine.webp');
   loadAsset('tree1', 'assets/spr_tree_oak.webp');
   loadAsset('tree2', 'assets/spr_tree_birch.webp');
+  loadAsset('rock', 'assets/spr_rock_moss.webp');
+  loadAsset('mountain', 'assets/spr_mountain_ridge.webp');
+  loadAsset('bonfire', 'assets/spr_bld_bonfire.webp');
+  loadAsset('tent', 'assets/spr_bld_tent.webp');
+  loadAsset('woodcutter', 'assets/spr_bld_woodcutter.webp');
+  loadAsset('hunter', 'assets/spr_bld_hunter.webp');
+  loadAsset('cookhouse', 'assets/spr_bld_cookhouse.webp');
+  loadAsset('hut', 'assets/spr_bld_hut.webp');
+  loadAsset('watchtower', 'assets/spr_bld_watchtower.webp');
+  loadAsset('warehouse', 'assets/spr_bld_warehouse.webp');
+  loadAsset('well', 'assets/spr_bld_well.webp');
 
   function getSize(type, D) {
     return (D.FOOTPRINTS && D.FOOTPRINTS[type]) || [2, 2];
@@ -215,42 +226,18 @@ window.TNS_RENDER = (() => {
             }
           }
         } else if (t === 'mountain') {
-          // Layered mountain foothills (kaki gunung) with sunlit ridge, shadow face & soft mist
+          // Soft cohesive alpine foothill base (large connected 2.5D mountain massifs are drawn on Layer 2!)
           const isFoot = state.map.grid[y + 1]?.[x] !== 'mountain';
-          ctx.fillStyle = '#42494f';
+          const depthCols = ['#3c464f', '#424c54', '#495358', '#525b52', '#5b654d', '#636e4c', '#697549'];
+          ctx.fillStyle = depthCols[Math.min(depthCols.length - 1, Math.max(0, y))];
           ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
-          if ((x + y) % 2 === 0 || n > 0.55) {
-            const pk = 5 + Math.floor(n * 6);
-            // Shadowed right slope
-            ctx.fillStyle = '#4e565e';
-            ctx.beginPath();
-            ctx.moveTo(px + TILE / 2, py - pk);
-            ctx.lineTo(px + TILE + 7, py + TILE + 2);
-            ctx.lineTo(px + TILE / 2 - 2, py + TILE + 2);
-            ctx.closePath(); ctx.fill();
-            // Sunlit left slope
-            ctx.fillStyle = '#6e7780';
-            ctx.beginPath();
-            ctx.moveTo(px + TILE / 2, py - pk);
-            ctx.lineTo(px - 6, py + TILE + 2);
-            ctx.lineTo(px + TILE / 2 - 1, py + TILE + 2);
-            ctx.closePath(); ctx.fill();
-            // Pale granite / snow dusting near high peaks (y <= 3)
-            if (y <= 3) {
-              ctx.fillStyle = 'rgba(218, 224, 230, 0.55)';
-              ctx.beginPath();
-              ctx.moveTo(px + TILE / 2, py - pk);
-              ctx.lineTo(px + TILE / 2 - 5, py + 2);
-              ctx.lineTo(px + TILE / 2 + 4, py + 1);
-              ctx.closePath(); ctx.fill();
-            }
-          }
           if (isFoot) {
-            // Soft earthy foothill moss & scree mist transition
-            ctx.fillStyle = 'rgba(148, 162, 152, 0.22)';
-            ctx.fillRect(px, py + TILE - 7, TILE + 0.8, 7);
-            ctx.fillStyle = 'rgba(84, 102, 58, 0.45)';
-            ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 1, TILE * 0.72, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+            const g = ctx.createLinearGradient(px, py, px, py + TILE);
+            g.addColorStop(0, 'rgba(91, 102, 74, 0.72)');
+            g.addColorStop(0.65, 'rgba(108, 124, 70, 0.25)');
+            g.addColorStop(1, 'rgba(108, 124, 70, 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(px, py, TILE + 0.8, TILE + 0.8);
           }
         } else if (t === 'forest') {
           // Deep mossy forest floor tint blended over painted grass!
@@ -347,6 +334,49 @@ window.TNS_RENDER = (() => {
     const vTop = cam.y - H / (2 * zY) - pad;
     const vBottom = cam.y + H / (2 * zY) + pad;
     const inView = (x, y) => x >= vLeft && x <= vRight && y >= vTop && y <= vBottom;
+
+    // Northern cohesive connected mountain range (only ~6 broad overlapping massifs spanning the map!)
+    const mSpr = ASSETS.mountain;
+    if (vTop < TILE * 10) {
+      const rangeDefs = [
+        { cx: 9,   w: 28, h: 10.5, flip: false, dy: 6.9 },
+        { cx: 28,  w: 32, h: 12.2, flip: true,  dy: 6.5 },
+        { cx: 50,  w: 34, h: 13.0, flip: false, dy: 6.8 },
+        { cx: 71,  w: 30, h: 11.4, flip: true,  dy: 6.6 },
+        { cx: 91,  w: 32, h: 12.6, flip: false, dy: 6.9 },
+        { cx: 108, w: 26, h: 10.2, flip: true,  dy: 6.7 }
+      ];
+      rangeDefs.forEach((m, idx) => {
+        const mx = m.cx * TILE;
+        const mw = m.w * TILE;
+        if (mx + mw * 0.6 < vLeft || mx - mw * 0.6 > vRight) return;
+        const footY = m.dy * TILE * Y_SCALE;
+        if (mSpr) {
+          const mh = mw * (mSpr.height / Math.max(1, mSpr.width));
+          ctx.save();
+          ctx.translate(mx, footY);
+          if (m.flip) ctx.scale(-1, 1);
+          // Slight soft blend shadow under massif base
+          const bg = ctx.createRadialGradient(0, -10, mw * 0.08, 0, -4, mw * 0.48);
+          bg.addColorStop(0, 'rgba(38, 48, 34, 0.35)');
+          bg.addColorStop(1, 'rgba(38, 48, 34, 0)');
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.ellipse(0, -2, mw * 0.48, 38, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.drawImage(mSpr, -mw / 2, -mh + 28, mw, mh);
+          ctx.restore();
+        } else {
+          // Smooth connected fallback massif before sprite finishes loading
+          ctx.save();
+          ctx.fillStyle = idx % 2 === 0 ? '#505b63' : '#5a656e';
+          ctx.beginPath();
+          ctx.moveTo(mx - mw * 0.52, footY);
+          ctx.quadraticCurveTo(mx - mw * 0.22, footY - m.h * TILE * 0.72, mx, footY - m.h * TILE * 0.85);
+          ctx.quadraticCurveTo(mx + mw * 0.24, footY - m.h * TILE * 0.68, mx + mw * 0.52, footY);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      });
+    }
 
     const drawList = [];
 
@@ -636,14 +666,22 @@ window.TNS_RENDER = (() => {
         ctx.beginPath(); ctx.moveTo(cx, sy - 38); ctx.lineTo(cx - 14, sy - 6); ctx.lineTo(cx + 14, sy - 6); ctx.closePath(); ctx.fill();
       }
     } else if (p.kind === 'rock') {
+      const rSpr = ASSETS.rock;
+      const sc = 0.88 + (hash(Math.round(p.x * 2), Math.round(p.y * 3)) * 0.28);
       ctx.fillStyle = 'rgba(20, 24, 18, 0.30)';
-      ctx.beginPath(); ctx.ellipse(cx + 2, sy + 4, 13, 5.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#5e6569';
-      ctx.beginPath(); ctx.ellipse(cx, sy - 1, 11.5, 8.5, -0.08, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#8b9398';
-      ctx.beginPath(); ctx.ellipse(cx - 3, sy - 4, 6.5, 4.2, -0.2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(94, 122, 66, 0.78)';
-      ctx.beginPath(); ctx.ellipse(cx + 4, sy + 1, 4.8, 2.8, 0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + 2, sy + 4, 16 * sc, 6.5 * sc, 0, 0, Math.PI * 2); ctx.fill();
+      if (rSpr) {
+        const rw = 36 * sc;
+        const rh = rw * (rSpr.height / Math.max(1, rSpr.width));
+        ctx.drawImage(rSpr, cx - rw / 2, sy - rh + 7, rw, rh);
+      } else {
+        ctx.fillStyle = '#5e6569';
+        ctx.beginPath(); ctx.ellipse(cx, sy - 1, 11.5, 8.5, -0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#8b9398';
+        ctx.beginPath(); ctx.ellipse(cx - 3, sy - 4, 6.5, 4.2, -0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(94, 122, 66, 0.78)';
+        ctx.beginPath(); ctx.ellipse(cx + 4, sy + 1, 4.8, 2.8, 0.2, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (p.kind === 'herb') {
       ctx.fillStyle = 'rgba(92, 196, 118, 0.28)';
       ctx.beginPath(); ctx.arc(cx, sy - 2, 9 + Math.sin(nowSec * 3) * 1.4, 0, Math.PI * 2); ctx.fill();
@@ -708,10 +746,65 @@ window.TNS_RENDER = (() => {
     }
 
     // Ground shadow
-    ctx.fillStyle = 'rgba(18, 22, 14, 0.32)';
-    ctx.beginPath(); ctx.ellipse(cx + 3, cy + hVisual * 0.32, bw * 0.46, hVisual * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(18, 22, 14, 0.30)';
+    ctx.beginPath(); ctx.ellipse(cx + 3, cy + hVisual * 0.30, bw * 0.48, hVisual * 0.30, 0, 0, Math.PI * 2); ctx.fill();
 
-    if (b.type === 'bonfire') {
+    // Hand-painted 3/4 elevated 2.5D sprites (Wave 1) with live procedural VFX overlays!
+    const bSpr = ASSETS[b.type];
+    if (bSpr) {
+      const cfg = {
+        bonfire:    { wMul: 1.02, yOff: 0.24 },
+        tent:       { wMul: 1.24, yOff: 0.38 },
+        woodcutter: { wMul: 1.28, yOff: 0.36 },
+        hunter:     { wMul: 1.24, yOff: 0.38 },
+        cookhouse:  { wMul: 1.22, yOff: 0.42 },
+        hut:        { wMul: 1.18, yOff: 0.40 },
+        watchtower: { wMul: 0.92, yOff: 0.44 },
+        warehouse:  { wMul: 1.24, yOff: 0.42 },
+        well:       { wMul: 1.00, yOff: 0.42 }
+      }[b.type] || { wMul: 1.15, yOff: 0.38 };
+      const lvScale = (b.type === 'hut' || b.type === 'tent' || b.type === 'warehouse') && b.lv >= 2 ? 1.06 : 1.0;
+      const dw = bw * cfg.wMul * lvScale;
+      const dh = dw * (bSpr.height / Math.max(1, bSpr.width));
+      const drawX = cx - dw / 2;
+      const drawY = cy + hVisual * cfg.yOff - dh;
+      ctx.drawImage(bSpr, drawX, drawY, dw, dh);
+
+      // Live animated overlays matched to exact painted sprite anatomy
+      if (b.type === 'bonfire') {
+        const fy = cy + hVisual * 0.01;
+        const fl = Math.sin(nowSec * 12) * 3.5;
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath(); ctx.moveTo(cx - 10, fy + 4); ctx.quadraticCurveTo(cx - 2, fy - 22 - fl, cx + 10, fy + 4); ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.moveTo(cx - 5.5, fy + 4); ctx.quadraticCurveTo(cx, fy - 14 - fl, cx + 5.5, fy + 4); ctx.fill();
+        if (qParticles >= 0.4) {
+          const nEmbers = qParticles >= 0.9 ? 6 : 3;
+          for (let i = 0; i < nEmbers; i++) {
+            const t = (nowSec * 0.85 + i * 0.33 + b.id) % 1;
+            ctx.fillStyle = `rgba(253, 224, 71, ${(1 - t) * 0.92})`;
+            ctx.beginPath(); ctx.arc(cx + Math.sin(nowSec * 3.4 + i * 2.1) * (7 + t * 9), fy - 10 - t * 34, 2.0 * (1 - t * 0.4), 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      } else if (b.type === 'cookhouse' && qParticles >= 0.4) {
+        // Chimney opening on top-right of painted cookhouse sprite
+        const chX = drawX + dw * 0.66;
+        const chY = drawY + dh * 0.14;
+        for (let i = 0; i < 3; i++) {
+          const t = (nowSec * 0.42 + i * 0.33 + b.id) % 1;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(1 - t) * 0.38})`;
+          ctx.beginPath(); ctx.arc(chX + Math.sin(nowSec * 1.1 + i) * 6, chY - t * 28, 3.2 + t * 6, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (b.type === 'watchtower') {
+        // Warm flickering torch beside upper lookout post
+        const tx = drawX + dw * 0.72, ty = drawY + dh * 0.46;
+        const fl = Math.sin(nowSec * 11 + b.id) * 0.8;
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.35)';
+        ctx.beginPath(); ctx.arc(tx, ty, 7 + fl, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(tx, ty, 2.8 + fl * 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (b.type === 'bonfire') {
       // Cozy stone-ring campfire with crossed logs & animated flame
       for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
