@@ -107,24 +107,37 @@
 
     const props = [];
     let pid = 1;
-    for (let y = 22; y <= 33; y += 2) {
-      for (let x = 4; x < MAP_W - 4; x += 2) {
-        if (grid[y][x] === 'forest') {
-          const r = Math.random();
-          if (r < 0.45) props.push({ id: pid++, x, y, kind: 'tree', amt: 100 });
-          else if (r < 0.56) props.push({ id: pid++, x, y, kind: 'herb', amt: 100 });
-          else if (r < 0.64) props.push({ id: pid++, x, y, kind: 'poison', amt: 100 });
+    // Dense, lush multi-species forest (pine / oak / birch) — cannot build here!
+    for (let y = 21; y <= 31; y++) {
+      for (let x = 3; x < MAP_W - 3; x++) {
+        if (grid[y][x] !== 'forest') continue;
+        const r = Math.random();
+        if (r < 0.62) {
+          const vr = Math.random();
+          const variant = vr < 0.52 ? 0 : (vr < 0.80 ? 1 : 2); // 0=pine, 1=oak, 2=birch
+          const jx = (Math.random() - 0.5) * 0.48;
+          const jy = (Math.random() - 0.5) * 0.42;
+          props.push({ id: pid++, x: x + jx, y: y + jy, kind: 'tree', variant, amt: 100 });
+        } else if (r < 0.69) {
+          props.push({ id: pid++, x, y, kind: 'herb', amt: 100 });
+        } else if (r < 0.75) {
+          props.push({ id: pid++, x, y, kind: 'poison', amt: 100 });
         }
       }
     }
-    // Scattered Trees & Rocks across open land so the wide map feels lush & alive!
+    // Scattered multi-species Trees & Mossy Rocks across open land so the wide map feels alive!
     for (let y = 32; y <= 59; y += 3) {
       for (let x = 5; x < MAP_W - 5; x += 3) {
         if (grid[y][x] !== 'land') continue;
         if (Math.hypot(x - 44, y - 58) < 7) continue; // Keep starting shore clear
         const r = Math.random();
-        if (r < 0.14) props.push({ id: pid++, x, y, kind: 'tree', amt: 100 });
-        else if (r < 0.21) props.push({ id: pid++, x, y, kind: 'rock', amt: 100 });
+        if (r < 0.16) {
+          const vr = Math.random();
+          const variant = vr < 0.45 ? 0 : (vr < 0.78 ? 1 : 2);
+          props.push({ id: pid++, x, y, kind: 'tree', variant, amt: 100 });
+        } else if (r < 0.23) {
+          props.push({ id: pid++, x, y, kind: 'rock', amt: 100 });
+        }
       }
     }
     return { grid, zoneGrid, bridges, props };
@@ -1297,8 +1310,12 @@
   // =========================================================
   // 5. INPUT: PAN, ZOOM, GHOST PREVIEW (✅/❌), CLICK BRIDGES
   // =========================================================
+  const Y_SCALE = 0.72;
   function screenToWorld(sx, sy) {
-    return { x: (sx - window.innerWidth / 2) / cam.zoom + cam.x, y: (sy - window.innerHeight / 2) / cam.zoom + cam.y };
+    return {
+      x: (sx - window.innerWidth / 2) / cam.zoom + cam.x,
+      y: (sy - window.innerHeight / 2) / (cam.zoom * Y_SCALE) + cam.y
+    };
   }
   canvas.addEventListener('pointerdown', e => {
     isDragging = true; movedDist = 0; isDraggingGhost = false;
@@ -1323,7 +1340,8 @@
       ghost.valid = canPlaceBuilding(ghost.type, ghost.tx, ghost.ty, ghost.relocateId);
       updatePlaceBar();
     } else {
-      cam.x = camStart.x - dx / cam.zoom; cam.y = camStart.y - dy / cam.zoom;
+      cam.x = camStart.x - dx / cam.zoom;
+      cam.y = camStart.y - dy / (cam.zoom * Y_SCALE);
     }
   });
   window.addEventListener('pointerup', e => {
