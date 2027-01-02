@@ -1782,7 +1782,6 @@
     document.getElementById('diffGrid').innerHTML = Object.values(D.DIFFICULTIES).map(d => `
       <div class="bf-slot" onclick="window._tStartDiff('${d.id}')">
         <strong>${d.name.toUpperCase()}</strong>
-        <small>Refund ${Math.round(d.refund * 100)}%${d.permadeath ? ' • Gugur Permanen' : ''}</small>
       </div>`).join('');
   }
   // ===== v1.1: Language (i18n) & Graphics Quality Settings =====
